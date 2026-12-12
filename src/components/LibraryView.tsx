@@ -452,6 +452,8 @@ export function LibraryView({
   const continueList = continueListeningTracksSignal.value;
   const primaryContinue = continueList[0] ?? null;
   const secondaryContinue = continueList.slice(1, 3);
+  const favCount = allTracks.filter((tr) => tr.favorite).length;
+  const showMobileFilterRibbon = view === 'all' || view === 'continue' || view === 'favorites';
 
   return (
     <div
@@ -461,32 +463,34 @@ export function LibraryView({
       }}
       onDragLeave={() => setIsDragging(false)}
       onDrop={handleDrop}
-      class={`p-4 sm:p-6 space-y-6 min-h-full transition-colors ${
+      class={`p-3.5 sm:p-6 space-y-5 sm:space-y-6 min-h-full transition-colors ${
         isDragging ? 'bg-[var(--tp-accent-soft)]/30' : ''
       }`}
     >
       {/* Top Toolbar */}
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5 min-w-0">
-          {activePlaylist && (
-            <button
-              type="button"
-              onClick={() => {
-                activeViewSignal.value = 'all';
-              }}
-              class="md:hidden tp-btn px-2.5 py-1 text-xs"
-            >
-              ←
-            </button>
-          )}
-          <h2 class="tp-display text-2xl font-bold truncate">{heading}</h2>
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div class="flex items-center justify-between sm:justify-start gap-2.5 min-w-0">
+          <div class="flex items-center gap-2 min-w-0">
+            {activePlaylist && (
+              <button
+                type="button"
+                onClick={() => {
+                  activeViewSignal.value = 'all';
+                }}
+                class="md:hidden tp-btn px-2.5 py-1 text-xs"
+              >
+                ←
+              </button>
+            )}
+            <h2 class="tp-display text-xl sm:text-2xl font-bold truncate">{heading}</h2>
+          </div>
           <span class="tp-stamp shrink-0">
             {interpolate(dict.library.trackCount, { count: sorted.length })}
           </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="relative flex-1 sm:w-52">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <div class="relative flex-1 min-w-0 sm:w-52">
             <Search
               size={14}
               strokeWidth={2}
@@ -499,7 +503,7 @@ export function LibraryView({
               onInput={(e) => {
                 searchQuerySignal.value = (e.currentTarget as HTMLInputElement).value;
               }}
-              class="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface)] text-[var(--tp-ink)] focus:outline-none focus:border-[var(--tp-accent)]"
+              class="w-full h-9 pl-8 pr-3 text-xs rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface)] text-[var(--tp-ink)] focus:outline-none focus:border-[var(--tp-accent)]"
             />
           </div>
 
@@ -509,7 +513,7 @@ export function LibraryView({
             onChange={(e) => {
               sortOptionSignal.value = (e.currentTarget as HTMLSelectElement).value as SortOption;
             }}
-            class="px-2.5 py-1.5 text-xs rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface)] text-[var(--tp-ink)] focus:outline-none focus:border-[var(--tp-accent)] cursor-pointer"
+            class="h-9 px-2 sm:px-2.5 text-xs rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface)] text-[var(--tp-ink)] focus:outline-none focus:border-[var(--tp-accent)] cursor-pointer shrink-0"
           >
             <option value="recent">{dict.library.sortRecent}</option>
             <option value="title">{dict.library.sortTitle}</option>
@@ -519,7 +523,7 @@ export function LibraryView({
 
           {/* Grid / List View Switcher */}
           <div
-            class="inline-flex rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] p-0.5"
+            class="inline-flex h-9 items-center rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] p-0.5 shrink-0"
             role="group"
             aria-label={`${dict.library.viewGrid} / ${dict.library.viewList}`}
           >
@@ -528,7 +532,7 @@ export function LibraryView({
               onClick={() => changeViewMode('grid')}
               aria-label={dict.library.viewGrid}
               title={dict.library.viewGrid}
-              class={`px-2 py-1 rounded-md border-0 cursor-pointer flex items-center gap-1 text-[11px] font-medium transition-colors ${
+              class={`h-7.5 px-2 rounded-md border-0 cursor-pointer flex items-center gap-1 text-[11px] font-medium transition-colors ${
                 viewMode === 'grid'
                   ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
                   : 'bg-transparent text-[var(--tp-ink-muted)]'
@@ -542,7 +546,7 @@ export function LibraryView({
               onClick={() => changeViewMode('list')}
               aria-label={dict.library.viewList}
               title={dict.library.viewList}
-              class={`px-2 py-1 rounded-md border-0 cursor-pointer flex items-center gap-1 text-[11px] font-medium transition-colors ${
+              class={`h-7.5 px-2 rounded-md border-0 cursor-pointer flex items-center gap-1 text-[11px] font-medium transition-colors ${
                 viewMode === 'list'
                   ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
                   : 'bg-transparent text-[var(--tp-ink-muted)]'
@@ -552,17 +556,46 @@ export function LibraryView({
               <span class="hidden lg:inline">{dict.library.viewList}</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={onImportFiles}
-            class="md:hidden tp-btn-primary px-3 py-1.5 text-xs"
-          >
-            <Upload size={13} strokeWidth={2.1} />
-            <span>{dict.nav.importFiles}</span>
-          </button>
         </div>
       </div>
+
+      {/* Mobile Scrapbook Quick-Filter Ribbon */}
+      {showMobileFilterRibbon && allTracks.length > 0 && (
+        <div class="flex md:hidden items-center gap-2 overflow-x-auto tp-no-scrollbar -mx-3.5 px-3.5 pb-0.5">
+          {(
+            [
+              { id: 'all', label: dict.library.allTracks, count: allTracks.length },
+              { id: 'continue', label: dict.nav.continue, count: continueList.length },
+              { id: 'favorites', label: dict.nav.favorites, count: favCount },
+            ] as const
+          ).map((chip) => {
+            const active = view === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => {
+                  activeViewSignal.value = chip.id;
+                }}
+                class={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[var(--tp-accent)] text-[var(--tp-accent-ink)] border border-transparent shadow-xs'
+                    : 'bg-[var(--tp-surface)] text-[var(--tp-ink)] border border-[var(--tp-border)]'
+                }`}
+              >
+                <span>{chip.label}</span>
+                <span
+                  class={`tp-mono text-[10px] ${
+                    active ? 'opacity-85' : 'text-[var(--tp-ink-muted)]'
+                  }`}
+                >
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {isBusy && (
         <div class="tp-cutout px-4 py-2.5 text-xs font-medium text-[var(--tp-ink-muted)]">
@@ -570,14 +603,61 @@ export function LibraryView({
         </div>
       )}
 
-      {/* Asymmetric Bento Collage Hero for Continue Listening */}
+      {/* Continue Listening: Swipeable Mobile Rail + Desktop Asymmetric Bento */}
       {view === 'all' && !q && primaryContinue && (
-        <section class="space-y-3">
+        <section class="space-y-2.5">
           <div class="flex items-center gap-2">
             <span class="tp-stamp">{dict.library.continueListening}</span>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          {/* Mobile & Tablet Horizontal Snap Swipe Rail */}
+          <div class="flex lg:hidden gap-3 overflow-x-auto snap-x snap-mandatory tp-no-scrollbar -mx-3.5 px-3.5 pt-2 pb-1">
+            {continueList.slice(0, 5).map((tr, idx) => {
+              const pct =
+                tr.durationSec > 0
+                  ? Math.min(100, Math.round((tr.playbackPosition / tr.durationSec) * 100))
+                  : 0;
+              return (
+                <button
+                  key={`mcont-${tr.id}`}
+                  type="button"
+                  onClick={() => playTrackFromList(tr.id, listIds)}
+                  class={`w-[82vw] max-w-[310px] shrink-0 snap-start tp-cutout tp-cutout-interactive relative p-3.5 flex items-center gap-3 text-left cursor-pointer ${
+                    idx % 2 === 0 ? 'tp-tilt-xs' : 'tp-tilt-xr'
+                  }`}
+                >
+                  {idx === 0 && (
+                    <span class="tp-tape-strip absolute -top-2 left-6 w-14 h-3.5 -rotate-2" />
+                  )}
+                  <CoverArt title={tr.title} artworkDataUrl={tr.artworkDataUrl} size="md" />
+                  <div class="min-w-0 flex-1">
+                    {idx === 0 && (
+                      <span class="tp-mono text-[9.5px] uppercase tracking-wider text-[var(--tp-accent)] font-semibold block">
+                        {dict.library.featuredResume}
+                      </span>
+                    )}
+                    <p class="tp-display text-sm font-bold truncate">{tr.title}</p>
+                    <p class="text-[11px] text-[var(--tp-ink-muted)] tp-mono mt-0.5">
+                      {formatDuration(tr.playbackPosition)} / {formatDuration(tr.durationSec)}
+                    </p>
+                    <div class="mt-2 h-1.5 w-full rounded-full bg-[var(--tp-surface-muted)] overflow-hidden">
+                      <div class="h-full bg-[var(--tp-accent)]" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                  <span class="tp-btn-primary w-9 h-9 rounded-full shrink-0">
+                    {tr.id === activeId && isPlaying ? (
+                      <Pause size={14} fill="currentColor" />
+                    ) : (
+                      <Play size={14} fill="currentColor" class="ml-0.5" />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Desktop Asymmetric Bento Collage Hero */}
+          <div class="hidden lg:grid lg:grid-cols-12 gap-4 items-stretch">
             {/* Primary Taped Bento Feature */}
             <button
               type="button"
@@ -688,23 +768,23 @@ export function LibraryView({
 
       {/* Main Track Collection or Empty State */}
       {allTracks.length === 0 ? (
-        <div class="py-12 px-4 flex justify-center">
+        <div class="py-10 sm:py-12 px-2 sm:px-4 flex justify-center">
           <div class="relative max-w-md w-full pt-8">
-            {/* Fanned decorative paper-cut sleeves behind main empty card */}
+            {/* Fanned decorative paper-cut sleeves behind main empty card (visible on mobile & desktop) */}
             <div
-              class="hidden sm:block absolute top-2 left-8 w-24 h-24 rounded-lg border border-[var(--tp-border)] bg-[#2B4C7E] -rotate-12 shadow-sm pointer-events-none"
+              class="absolute top-2 left-5 sm:left-8 w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-[var(--tp-border)] bg-[#2B4C7E] -rotate-12 shadow-sm pointer-events-none"
               aria-hidden="true"
             />
             <div
-              class="hidden sm:block absolute top-0 right-10 w-24 h-24 rounded-lg border border-[var(--tp-border)] bg-[#D99B38] rotate-12 shadow-sm pointer-events-none"
+              class="absolute top-0 right-6 sm:right-10 w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-[var(--tp-border)] bg-[#D99B38] rotate-12 shadow-sm pointer-events-none"
               aria-hidden="true"
             />
             <div
-              class="hidden sm:block absolute top-4 left-1/2 -translate-x-1/2 w-24 h-24 rounded-lg border border-[var(--tp-border)] bg-[#C94A2A] rotate-3 shadow-sm pointer-events-none"
+              class="absolute top-3 left-1/2 -translate-x-1/2 w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-[var(--tp-border)] bg-[#C94A2A] rotate-3 shadow-sm pointer-events-none"
               aria-hidden="true"
             />
 
-            <div class="tp-cutout tp-tilt-xs relative px-6 py-10 text-center">
+            <div class="tp-cutout tp-tilt-xs relative px-5 sm:px-6 py-9 sm:py-10 text-center">
               <span class="tp-tape-strip absolute -top-2 left-1/2 -translate-x-1/2 w-20 h-4 -rotate-1" />
               <span class="tp-stamp">TAPETOMY · ARCHIVE</span>
               <h3 class="tp-display mt-3 text-xl font-bold">{dict.library.emptyTitle}</h3>
@@ -734,7 +814,7 @@ export function LibraryView({
         </div>
       ) : viewMode === 'grid' ? (
         /* Crate Collage Grid View */
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5 pt-1">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 pt-1">
           {sorted.map((tr, idx) => {
             const isActive = tr.id === activeId;
             const bmCount = bookmarksByTrack[tr.id]?.length ?? 0;
@@ -747,12 +827,12 @@ export function LibraryView({
             return (
               <article
                 key={tr.id}
-                class={`tp-cutout tp-cutout-interactive relative p-2.5 flex flex-col ${
+                class={`tp-cutout tp-cutout-interactive relative p-2 sm:p-2.5 flex flex-col ${
                   TILT_PATTERN[idx % TILT_PATTERN.length]
                 } ${isActive ? 'ring-1 ring-[var(--tp-accent)] border-[var(--tp-accent)]' : ''}`}
               >
                 {idx % 5 === 0 && (
-                  <span class="tp-tape-strip absolute -top-2 right-5 w-11 h-3.5 rotate-3 z-10" />
+                  <span class="tp-tape-strip absolute -top-2 right-4 sm:right-5 w-10 sm:w-11 h-3.5 rotate-3 z-10" />
                 )}
 
                 <button
@@ -764,16 +844,16 @@ export function LibraryView({
                     <CoverArt title={tr.title} artworkDataUrl={tr.artworkDataUrl} size="full" />
 
                     {/* Mono Catalog Sticker */}
-                    <span class="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-[var(--tp-surface)]/90 border border-[var(--tp-border)] tp-mono text-[10px] font-medium text-[var(--tp-ink)]">
+                    <span class="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 px-1.5 py-0.5 rounded bg-[var(--tp-surface)]/92 border border-[var(--tp-border)] tp-mono text-[9.5px] sm:text-[10px] font-medium text-[var(--tp-ink)]">
                       #{catNum}
                     </span>
 
-                    {/* Active / Hover Play Pill */}
+                    {/* Active / Touch / Hover Play Pill */}
                     <span
-                      class={`absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-all ${
+                      class={`absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-all ${
                         isActive
                           ? 'bg-[var(--tp-accent)] text-[var(--tp-accent-ink)] opacity-100'
-                          : 'bg-[var(--tp-surface)] text-[var(--tp-ink)] border border-[var(--tp-border)] opacity-0 group-hover:opacity-100'
+                          : 'bg-[var(--tp-surface)]/95 text-[var(--tp-ink)] border border-[var(--tp-border)] opacity-90 md:opacity-0 md:group-hover:opacity-100'
                       }`}
                     >
                       {isActive && isPlaying ? (

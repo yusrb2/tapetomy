@@ -237,7 +237,9 @@ export function NowPlayingPanel() {
   const techBadge = track
     ? [track.codec, formatBitrateKbps(track.bitrate)].filter(Boolean).join(' · ')
     : '';
-  const sleeveTint = track ? getSleevePalette(track.title).shapeA : '#C94A2A';
+  const sleevePalette = track ? getSleevePalette(track.title) : null;
+  const sleeveTint = sleevePalette ? sleevePalette.shapeA : '#C94A2A';
+  const backingTint = sleevePalette ? sleevePalette.shapeB : '#D99B38';
 
   const eqPresets: Array<{ id: Exclude<EqPresetId, 'custom'>; label: string }> = [
     { id: 'normal', label: dict.audioFx.presetNormal },
@@ -277,7 +279,7 @@ export function NowPlayingPanel() {
 
   return (
     <aside
-      class="fixed inset-0 z-40 md:static md:inset-auto md:w-[390px] lg:w-[420px] md:shrink-0 md:border-l md:border-[var(--tp-border)] bg-[var(--tp-surface)] flex flex-col overflow-hidden"
+      class="fixed inset-0 z-40 md:static md:inset-auto md:w-[390px] lg:w-[420px] md:shrink-0 md:border-l md:border-[var(--tp-border)] bg-[var(--tp-surface)] flex flex-col overflow-hidden tp-sheet-enter"
       aria-label={dict.player.nowPlaying}
     >
       <input
@@ -289,42 +291,71 @@ export function NowPlayingPanel() {
       />
 
       {/* Panel Header */}
-      <div class="tp-safe-top shrink-0 h-14 px-4 border-b border-[var(--tp-border)] flex items-center justify-between">
-        <span class="tp-stamp">{dict.player.nowPlaying}</span>
+      <div class="tp-safe-top shrink-0 border-b border-[var(--tp-border)] bg-[var(--tp-surface)]">
+        <div class="h-13 px-3 md:px-4 flex items-center justify-between relative">
+          {/* Mobile sheet grab handle */}
+          <span
+            class="md:hidden w-9 h-1 rounded-full bg-[var(--tp-border-strong)]/35 absolute top-1.5 left-1/2 -translate-x-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
 
-        <button
-          type="button"
-          onClick={() => {
-            nowPlayingOpenSignal.value = false;
-          }}
-          aria-label={dict.player.back}
-          class="tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)]"
-        >
-          <ChevronDown size={18} class="md:hidden" />
-          <X size={16} class="hidden md:block" />
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              nowPlayingOpenSignal.value = false;
+            }}
+            aria-label={dict.player.back}
+            class="md:hidden tp-icon-btn w-10 h-10 text-[var(--tp-ink-muted)]"
+          >
+            <ChevronDown size={20} strokeWidth={2.2} />
+          </button>
+
+          <span class="tp-stamp">{dict.player.nowPlaying}</span>
+
+          {/* Spacer on mobile to balance left close button */}
+          <span class="w-10 md:hidden" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => {
+              nowPlayingOpenSignal.value = false;
+            }}
+            aria-label={dict.player.back}
+            class="hidden md:inline-flex tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)]"
+          >
+            <X size={16} />
+          </button>
+        </div>
       </div>
 
       {/* Scrollable Body */}
-      <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5 tp-safe-bottom-sheet space-y-5">
         {track ? (
           <>
-            {/* Collage Polaroid Cover & Track Info */}
+            {/* Layered Collage Polaroid Cover & Track Info */}
             <div
-              class="relative -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 pt-6 pb-5 border-b border-dashed border-[var(--tp-border)] flex flex-col sm:flex-row md:flex-col items-center text-center sm:text-left md:text-center gap-4"
+              class="relative -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 pt-7 pb-5 border-b border-dashed border-[var(--tp-border)] flex flex-col sm:flex-row md:flex-col items-center text-center sm:text-left md:text-center gap-4"
               style={{
-                background: `radial-gradient(circle at 50% 25%, ${sleeveTint}22, transparent 72%)`,
+                background: `radial-gradient(circle at 50% 25%, ${sleeveTint}24, transparent 74%)`,
               }}
             >
               <div class="tp-tilt-xs relative pt-1">
-                <span class="tp-tape-strip absolute -top-1 left-1/2 -translate-x-1/2 w-16 h-4 -rotate-2 z-10" />
-                <CoverArt
-                  title={track.title}
-                  artworkDataUrl={track.artworkDataUrl}
-                  size="lg"
-                  variant="polaroid"
-                  caption={track.artist || dict.library.unknownArtist}
+                {/* Angled paper-cut backing card peeking behind the Polaroid */}
+                <div
+                  class="absolute inset-2 -rotate-3 rounded-md border border-[var(--tp-border)] pointer-events-none opacity-85"
+                  style={{ backgroundColor: backingTint }}
+                  aria-hidden="true"
                 />
+                <span class="tp-tape-strip absolute -top-1 left-1/2 -translate-x-1/2 w-16 h-4 -rotate-2 z-20" />
+                <div class="relative z-10">
+                  <CoverArt
+                    title={track.title}
+                    artworkDataUrl={track.artworkDataUrl}
+                    size="lg"
+                    variant="polaroid"
+                    caption={track.artist || dict.library.unknownArtist}
+                  />
+                </div>
               </div>
 
               <div class="min-w-0 w-full">
@@ -368,72 +399,72 @@ export function NowPlayingPanel() {
             </div>
 
             {/* Mobile Transport Controls (hidden on desktop where PlayerBar is persistent) */}
-            <div class="md:hidden flex items-center justify-center gap-3">
+            <div class="md:hidden flex items-center justify-between max-w-xs mx-auto w-full pt-1">
               <button
                 type="button"
                 onClick={() => void toggleShuffleAction()}
-                class={`tp-icon-btn w-9 h-9 ${
+                class={`tp-icon-btn w-10 h-10 ${
                   prefs.shuffle ? 'text-[var(--tp-accent)]' : 'text-[var(--tp-ink-muted)]'
                 }`}
                 aria-label={dict.player.shuffle}
               >
-                <Shuffle size={16} />
+                <Shuffle size={17} />
               </button>
               <button
                 type="button"
                 onClick={playPreviousTrack}
-                class="tp-icon-btn w-10 h-10"
+                class="tp-icon-btn w-11 h-11"
                 aria-label={dict.player.prev}
               >
-                <SkipBack size={18} />
+                <SkipBack size={20} />
               </button>
               <button
                 type="button"
                 onClick={() => seekRelative(-prefs.skipBackSec)}
-                class="tp-icon-btn px-2 h-10 gap-0.5 text-[var(--tp-ink-muted)]"
+                class="tp-icon-btn px-2.5 h-11 gap-0.5 text-[var(--tp-ink-muted)]"
               >
-                <RotateCcw size={16} />
-                <span class="tp-tabular text-[10px] font-semibold">{prefs.skipBackSec}</span>
+                <RotateCcw size={17} />
+                <span class="tp-tabular text-[11px] font-semibold">{prefs.skipBackSec}</span>
               </button>
               <button
                 type="button"
                 onClick={() => void togglePlayPause()}
                 aria-label={isPlaying ? dict.player.pause : dict.player.play}
-                class="tp-btn-primary w-13 h-13 rounded-full"
+                class="tp-btn-primary w-14 h-14 rounded-full"
               >
                 {isPlaying ? (
-                  <Pause size={20} fill="currentColor" />
+                  <Pause size={22} fill="currentColor" />
                 ) : (
-                  <Play size={20} fill="currentColor" class="ml-0.5" />
+                  <Play size={22} fill="currentColor" class="ml-0.5" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => seekRelative(prefs.skipForwardSec)}
-                class="tp-icon-btn px-2 h-10 gap-0.5 text-[var(--tp-ink-muted)]"
+                class="tp-icon-btn px-2.5 h-11 gap-0.5 text-[var(--tp-ink-muted)]"
               >
-                <span class="tp-tabular text-[10px] font-semibold">{prefs.skipForwardSec}</span>
-                <RotateCw size={16} />
+                <span class="tp-tabular text-[11px] font-semibold">{prefs.skipForwardSec}</span>
+                <RotateCw size={17} />
               </button>
               <button
                 type="button"
                 onClick={playNextTrack}
-                class="tp-icon-btn w-10 h-10"
+                class="tp-icon-btn w-11 h-11"
                 aria-label={dict.player.next}
               >
-                <SkipForward size={18} />
+                <SkipForward size={20} />
               </button>
               <button
                 type="button"
                 onClick={() => void cycleRepeatModeAction()}
-                class={`tp-icon-btn w-9 h-9 ${
+                class={`tp-icon-btn w-10 h-10 ${
                   prefs.repeatMode !== 'off'
                     ? 'text-[var(--tp-accent)]'
                     : 'text-[var(--tp-ink-muted)]'
                 }`}
                 aria-label="Repeat"
               >
-                {prefs.repeatMode === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}
+                {prefs.repeatMode === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}
               </button>
             </div>
 

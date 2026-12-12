@@ -94,12 +94,14 @@ export function CoverArt({
   size = 'md',
   variant = 'default',
   caption,
+  className = '',
 }: {
   title: string;
   artworkDataUrl: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'full';
   variant?: 'default' | 'polaroid';
   caption?: string;
+  className?: string;
 }) {
   const dims =
     size === 'xs'
@@ -109,7 +111,7 @@ export function CoverArt({
         : size === 'md'
           ? 'w-12 h-12 rounded-lg'
           : size === 'lg'
-            ? 'w-44 h-44 sm:w-52 sm:h-52 rounded-md'
+            ? 'w-52 h-52 sm:w-56 sm:h-56 md:w-48 md:h-48 rounded-md'
             : 'w-full aspect-square rounded-md';
 
   const hash = hashSeed(title || 'tapetomy');
@@ -119,13 +121,13 @@ export function CoverArt({
 
   const innerContent = artworkDataUrl ? (
     <div
-      class={`${dims} overflow-hidden border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] shrink-0`}
+      class={`${dims} overflow-hidden border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] shrink-0 ${variant === 'default' ? className : ''}`}
     >
       <img src={artworkDataUrl} alt={title} class="w-full h-full object-cover block" />
     </div>
   ) : (
     <div
-      class={`${dims} overflow-hidden border border-[var(--tp-border)] shrink-0 select-none relative`}
+      class={`${dims} overflow-hidden border border-[var(--tp-border)] shrink-0 select-none relative ${variant === 'default' ? className : ''}`}
       style={{ backgroundColor: palette.bg }}
       aria-hidden="true"
     >
@@ -216,10 +218,10 @@ export function CoverArt({
 
   if (variant === 'polaroid') {
     return (
-      <div class="tp-polaroid inline-flex flex-col items-stretch">
+      <div class={`tp-polaroid inline-flex flex-col items-stretch ${className}`}>
         {innerContent}
         {caption && (
-          <p class="tp-mono text-[10px] text-[var(--tp-ink-muted)] mt-2 px-0.5 truncate text-center">
+          <p class="tp-mono text-[10px] text-[var(--tp-ink-muted)] mt-2 px-0.5 truncate text-center max-w-[13rem]">
             {caption}
           </p>
         )}

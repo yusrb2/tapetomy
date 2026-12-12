@@ -1,14 +1,17 @@
 import {
   Bookmark,
+  FolderPlus,
   ListMusic,
   Moon,
   Music,
   Pause,
   Play,
+  Plus,
   Settings,
   Sun,
+  Upload,
 } from 'lucide-preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { CoverArt } from './components/CoverArt';
 import { LibraryView } from './components/LibraryView';
 import { NowPlayingPanel } from './components/NowPlayingPanel';
@@ -16,6 +19,7 @@ import { PlayerBar } from './components/PlayerBar';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from './components/ui/Popover';
 import { localeSignal, t } from './i18n';
 import { initMobileViewport } from './platform/mobileViewport';
 import { initPwaRegistration } from './platform/pwa';
@@ -28,6 +32,7 @@ import {
   initStore,
   mobileTabSignal,
   nowPlayingOpenSignal,
+  pinBookmarkNow,
   playbackStatusSignal,
   preferencesSignal,
   resolveTheme,
@@ -55,6 +60,7 @@ export function App() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
 
   useEffect(() => {
     void initStore();
@@ -141,72 +147,121 @@ export function App() {
         {/* Center Main Column */}
         <div class="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Top Bar */}
-          <header class="tp-safe-top shrink-0 h-14 px-4 sm:px-6 border-b border-[var(--tp-border)] bg-[var(--tp-surface)]/92 backdrop-blur-sm flex items-center justify-between md:justify-end gap-3 sticky top-0 z-20">
-            <div class="flex md:hidden items-center gap-2 min-w-0">
-              <img
-                src="/favicon.svg"
-                alt=""
-                class="w-6 h-6 rounded-md shrink-0 border border-[var(--tp-border)]"
-              />
-              <span class="tp-display text-base font-bold truncate">{dict.app.name}</span>
-            </div>
-
-            <div class="flex items-center gap-1.5">
-              {/* Language Pill */}
-              <div
-                class="inline-flex rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] p-0.5"
-                role="group"
-                aria-label={dict.app.langSwitchLabel}
-              >
-                <button
-                  type="button"
-                  onClick={() => void setLocalePreference('id')}
-                  class={`px-2 py-0.5 text-[11px] font-semibold rounded-md border-0 cursor-pointer ${
-                    activeLocale === 'id'
-                      ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
-                      : 'bg-transparent text-[var(--tp-ink-muted)]'
-                  }`}
-                >
-                  ID
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void setLocalePreference('en')}
-                  class={`px-2 py-0.5 text-[11px] font-semibold rounded-md border-0 cursor-pointer ${
-                    activeLocale === 'en'
-                      ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
-                      : 'bg-transparent text-[var(--tp-ink-muted)]'
-                  }`}
-                >
-                  EN
-                </button>
+          <header class="tp-safe-top shrink-0 border-b border-[var(--tp-border)] bg-[var(--tp-surface)]/92 backdrop-blur-sm sticky top-0 z-20">
+            <div class="h-14 px-3.5 sm:px-6 flex items-center justify-between md:justify-end gap-2">
+              <div class="flex md:hidden items-center gap-2 min-w-0">
+                <img
+                  src="/favicon.svg"
+                  alt=""
+                  class="w-7 h-7 rounded-md shrink-0 border border-[var(--tp-border)]"
+                />
+                <span class="tp-display text-base font-bold truncate">{dict.app.name}</span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void toggleThemeQuick()}
-                aria-label={dict.app.themeToggle}
-                title={dict.app.themeToggle}
-                class="tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)]"
-              >
-                {resolvedTheme === 'dark' ? (
-                  <Sun size={16} strokeWidth={1.9} />
-                ) : (
-                  <Moon size={16} strokeWidth={1.9} />
-                )}
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                {/* Mobile Quick Import (+) Popover */}
+                <div class="md:hidden">
+                  <PopoverRoot open={importMenuOpen} onOpenChange={setImportMenuOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={dict.nav.importFiles}
+                        title={dict.nav.importFiles}
+                        class="tp-btn-primary h-9 px-2.5 text-xs rounded-lg"
+                      >
+                        <Plus size={15} strokeWidth={2.4} />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverPortal>
+                      <PopoverContent
+                        side="bottom"
+                        align="end"
+                        sideOffset={8}
+                        className="z-50 w-48 tp-cutout p-1.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setImportMenuOpen(false);
+                            openFilePicker();
+                          }}
+                          class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer font-medium"
+                        >
+                          <Upload size={14} strokeWidth={2} class="text-[var(--tp-accent)]" />
+                          <span>{dict.nav.importFiles}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setImportMenuOpen(false);
+                            openFolderPicker();
+                          }}
+                          class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer font-medium"
+                        >
+                          <FolderPlus size={14} strokeWidth={2} class="text-[var(--tp-ink-muted)]" />
+                          <span>{dict.nav.importFolder}</span>
+                        </button>
+                      </PopoverContent>
+                    </PopoverPortal>
+                  </PopoverRoot>
+                </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  settingsOpenSignal.value = true;
-                }}
-                aria-label={dict.app.settings}
-                title={dict.app.settings}
-                class="md:hidden tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)]"
-              >
-                <Settings size={16} strokeWidth={1.9} />
-              </button>
+                {/* Language Pill */}
+                <div
+                  class="inline-flex rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] p-0.5"
+                  role="group"
+                  aria-label={dict.app.langSwitchLabel}
+                >
+                  <button
+                    type="button"
+                    onClick={() => void setLocalePreference('id')}
+                    class={`px-2 py-1 text-[11px] font-semibold rounded-md border-0 cursor-pointer ${
+                      activeLocale === 'id'
+                        ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
+                        : 'bg-transparent text-[var(--tp-ink-muted)]'
+                    }`}
+                  >
+                    ID
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void setLocalePreference('en')}
+                    class={`px-2 py-1 text-[11px] font-semibold rounded-md border-0 cursor-pointer ${
+                      activeLocale === 'en'
+                        ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
+                        : 'bg-transparent text-[var(--tp-ink-muted)]'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void toggleThemeQuick()}
+                  aria-label={dict.app.themeToggle}
+                  title={dict.app.themeToggle}
+                  class="tp-icon-btn w-9 h-9 text-[var(--tp-ink-muted)]"
+                >
+                  {resolvedTheme === 'dark' ? (
+                    <Sun size={16} strokeWidth={1.9} />
+                  ) : (
+                    <Moon size={16} strokeWidth={1.9} />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    settingsOpenSignal.value = true;
+                  }}
+                  aria-label={dict.app.settings}
+                  title={dict.app.settings}
+                  class="md:hidden tp-icon-btn w-9 h-9 text-[var(--tp-ink-muted)]"
+                >
+                  <Settings size={16} strokeWidth={1.9} />
+                </button>
+              </div>
             </div>
           </header>
 
@@ -227,58 +282,73 @@ export function App() {
       {/* Desktop Persistent Bottom Player Bar */}
       <PlayerBar />
 
-      {/* Mobile Floating Mini-Player Bar */}
+      {/* Mobile Floating Taped Collage Ticket Mini-Player */}
       {activeTrack && (
-        <div class="md:hidden fixed left-3 right-3 bottom-16 z-30 tp-cutout rounded-xl overflow-hidden">
-          <div class="px-3 py-2 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                nowPlayingOpenSignal.value = true;
-              }}
-              class="flex items-center gap-2.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
-            >
-              <CoverArt
-                title={activeTrack.title}
-                artworkDataUrl={activeTrack.artworkDataUrl}
-                size="xs"
-              />
-              <div class="min-w-0 flex-1">
-                <p class="tp-display text-xs font-bold truncate">{activeTrack.title}</p>
-                <p class="text-[11px] text-[var(--tp-ink-muted)] tp-mono truncate">
-                  {formatDuration(elapsed)} / {formatDuration(duration)}
-                </p>
-              </div>
-            </button>
+        <div class="md:hidden fixed left-3 right-3 tp-mobile-mini-pos z-30">
+          <div class="tp-cutout relative">
+            <span class="tp-tape-strip absolute -top-1.5 left-5 w-10 h-3 -rotate-2 z-10" />
+            <div class="rounded-xl overflow-hidden">
+              <div class="px-3 py-2 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    nowPlayingOpenSignal.value = true;
+                  }}
+                  class="flex items-center gap-2.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
+                >
+                  <CoverArt
+                    title={activeTrack.title}
+                    artworkDataUrl={activeTrack.artworkDataUrl}
+                    size="xs"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <p class="tp-display text-xs font-bold truncate">{activeTrack.title}</p>
+                    <p class="text-[11px] text-[var(--tp-ink-muted)] tp-mono truncate">
+                      {formatDuration(elapsed)} / {formatDuration(duration)}
+                    </p>
+                  </div>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => void togglePlayPause()}
-              aria-label={isPlaying ? dict.player.pause : dict.player.play}
-              class="tp-btn-primary w-9 h-9 rounded-full shrink-0"
-            >
-              {isPlaying ? (
-                <Pause size={15} fill="currentColor" />
-              ) : (
-                <Play size={15} fill="currentColor" class="ml-0.5" />
-              )}
-            </button>
-          </div>
-          <div class="h-0.5 w-full bg-[var(--tp-border)]">
-            <div
-              class="h-full bg-[var(--tp-accent)] transition-all duration-150"
-              style={{ width: `${miniProgressPct}%` }}
-            />
+                <button
+                  type="button"
+                  onClick={() => void pinBookmarkNow()}
+                  aria-label={dict.player.bookmark}
+                  title={dict.player.bookmark}
+                  class="tp-icon-btn w-9 h-9 text-[var(--tp-ink-muted)] hover:text-[var(--tp-accent)] shrink-0"
+                >
+                  <Bookmark size={16} strokeWidth={2} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void togglePlayPause()}
+                  aria-label={isPlaying ? dict.player.pause : dict.player.play}
+                  class="tp-btn-primary w-10 h-10 rounded-full shrink-0"
+                >
+                  {isPlaying ? (
+                    <Pause size={16} fill="currentColor" />
+                  ) : (
+                    <Play size={16} fill="currentColor" class="ml-0.5" />
+                  )}
+                </button>
+              </div>
+              <div class="h-1 w-full bg-[var(--tp-surface-muted)]">
+                <div
+                  class="h-full bg-[var(--tp-accent)] transition-all duration-150"
+                  style={{ width: `${miniProgressPct}%` }}
+                />
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Mobile Bottom Navigation */}
+      {/* Scrapbook Tab-Strip Mobile Bottom Navigation */}
       <nav
-        class="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--tp-border)] bg-[var(--tp-surface)]/95 backdrop-blur-md tp-safe-bottom-nav"
+        class="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--tp-border)] bg-[var(--tp-surface)]/95 backdrop-blur-md tp-safe-bottom-nav px-3 pt-1.5"
         aria-label="Mobile Navigation"
       >
-        <div class="grid grid-cols-3 pt-1">
+        <div class="grid grid-cols-3 gap-1.5">
           {mobileTabs.map((tab) => {
             const Icon = tab.icon;
             const active = mobileTab === tab.id;
@@ -287,12 +357,16 @@ export function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleMobileTabChange(tab.id)}
-                class={`py-1.5 flex flex-col items-center justify-center gap-0.5 bg-transparent border-0 cursor-pointer ${
-                  active ? 'text-[var(--tp-accent)]' : 'text-[var(--tp-ink-muted)]'
+                class={`min-h-[48px] py-1.5 px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[var(--tp-accent-soft)] border border-[var(--tp-accent)]/35 text-[var(--tp-accent)]'
+                    : 'bg-transparent border border-transparent text-[var(--tp-ink-muted)]'
                 }`}
               >
                 <Icon size={18} strokeWidth={active ? 2.2 : 1.8} />
-                <span class="text-[10px] font-medium">{tab.label}</span>
+                <span class={`text-[10px] ${active ? 'font-semibold' : 'font-medium'}`}>
+                  {tab.label}
+                </span>
               </button>
             );
           })}
@@ -303,8 +377,9 @@ export function App() {
       {toast && (
         <div
           role="status"
-          class="fixed top-16 left-1/2 -translate-x-1/2 z-50 rounded-lg px-4 py-2 text-xs font-medium shadow-md"
+          class="fixed left-1/2 -translate-x-1/2 z-50 rounded-lg px-4 py-2 text-xs font-medium shadow-md"
           style={{
+            top: 'calc(4.25rem + env(safe-area-inset-top, 0px))',
             backgroundColor: 'var(--tp-ink)',
             color: 'var(--tp-bg)',
           }}
