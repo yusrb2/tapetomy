@@ -1,0 +1,46 @@
+{
+  "name": "tapetomy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "cap:sync": "npm run build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/keyboard": "^8.0.6",
+    "@capacitor/status-bar": "^8.0.4",
+    "@preact/signals": "^2.11.4",
+    "@radix-ui/react-dialog": "^1.3.4",
+    "@radix-ui/react-popover": "^1.3.4",
+    "@radix-ui/react-slider": "^1.6.4",
+    "@radix-ui/react-switch": "^1.4.4",
+    "@radix-ui/react-tabs": "^1.2.4",
+    "idb": "^8.0.2",
+    "lucide-preact": "^1.82.0",
+    "music-metadata": "^13.4.0",
+    "preact": "^10.29.8",
+    "wavesurfer.js": "^8.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/cli": "^8.0.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.15.0",
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.3",
+    "vite": "^6.4.6",
+    "vite-plugin-pwa": "^1.3.0",
+    "vitest": "^3.2.7"
+  }
+}

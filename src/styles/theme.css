@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/inter-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/inter-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/inter-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/inter-latin-700-normal.woff2") format("woff2");
+}
+
+:root,
+[data-theme="light"] {
+  --tp-bg: #ffffff;
+  --tp-surface: #ffffff;
+  --tp-surface-muted: #f5f5f7;
+  --tp-surface-hover: #eceef2;
+  --tp-border: #e4e4e7;
+  --tp-ink: #09090b;
+  --tp-ink-muted: #71717a;
+  --tp-accent: #2563eb;
+  --tp-accent-hover: #1d4ed8;
+  --tp-accent-soft: rgba(37, 99, 235, 0.1);
+  --tp-accent-ink: #ffffff;
+  --tp-danger: #dc2626;
+  --tp-danger-soft: rgba(220, 38, 38, 0.1);
+  --tp-wave: #d4d4d8;
+  --tp-keyboard-offset: 0px;
+}
+
+[data-theme="dark"] {
+  --tp-bg: #0f0f11;
+  --tp-surface: #16161a;
+  --tp-surface-muted: #1e1e24;
+  --tp-surface-hover: #27272e;
+  --tp-border: #27272e;
+  --tp-ink: #f4f4f5;
+  --tp-ink-muted: #a1a1aa;
+  --tp-accent: #3b82f6;
+  --tp-accent-hover: #60a5fa;
+  --tp-accent-soft: rgba(59, 130, 246, 0.16);
+  --tp-accent-ink: #ffffff;
+  --tp-danger: #f87171;
+  --tp-danger-soft: rgba(248, 113, 113, 0.14);
+  --tp-wave: #3f3f46;
+  --tp-keyboard-offset: 0px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--tp-bg);
+  color: var(--tp-ink);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tp-ink);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 90ms ease;
+}
+
+.tp-icon-btn:hover:not(:disabled) {
+  background-color: var(--tp-surface-hover);
+}
+
+.tp-icon-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.tp-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.tp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--tp-border);
+  background-color: var(--tp-surface);
+  color: var(--tp-ink);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.tp-btn:hover:not(:disabled) {
+  background-color: var(--tp-surface-hover);
+}
+
+.tp-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tp-btn[data-active="true"] {
+  background-color: var(--tp-accent-soft);
+  border-color: var(--tp-accent);
+  color: var(--tp-accent);
+}
+
+.tp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  background-color: var(--tp-accent);
+  color: var(--tp-accent-ink);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 90ms ease;
+}
+
+.tp-btn-primary:hover:not(:disabled) {
+  background-color: var(--tp-accent-hover);
+}
+
+.tp-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tp-btn-primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tp-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.tp-safe-bottom-nav {
+  padding-bottom: calc(0.375rem + env(safe-area-inset-bottom, 0px));
+}
+
+.tp-mobile-scroll-pad {
+  padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px) + var(--tp-keyboard-offset, 0px));
+}
+
+@media (min-width: 768px) {
+  .tp-mobile-scroll-pad {
+    padding-bottom: 1.5rem;
+  }
+}
