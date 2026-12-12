@@ -57,6 +57,10 @@ export const en: DeepStringRecord<typeof id> = {
     emptyBookmarks: 'No timestamp bookmarks saved yet.',
     openInPlayer: 'Open Now Playing',
     doneBadge: 'Done',
+    viewGrid: 'Crate',
+    viewList: 'List',
+    featuredResume: 'Pick Up Here',
+    catalogLabel: 'CATALOG',
   },
   player: {
     noTrack: 'Select a track to play',

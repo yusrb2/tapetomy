@@ -59,6 +59,10 @@ export const id = {
     emptyBookmarks: 'Belum ada catatan waktu tersimpan.',
     openInPlayer: 'Buka Now Playing',
     doneBadge: 'Selesai',
+    viewGrid: 'Kolase',
+    viewList: 'Daftar',
+    featuredResume: 'Sedang Diputar',
+    catalogLabel: 'KATALOG',
   },
   player: {
     noTrack: 'Pilih audio untuk diputar',

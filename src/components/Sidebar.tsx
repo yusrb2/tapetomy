@@ -3,7 +3,6 @@ import {
   Clock,
   FolderPlus,
   Heart,
-  ListMusic,
   Music,
   Plus,
   Settings,
@@ -23,6 +22,7 @@ import {
   tracksSignal,
 } from '../state/store';
 import type { LibraryViewId } from '../types/domain';
+import { getPlaylistDotColor } from './CoverArt';
 
 export function Sidebar({
   onImportFiles,
@@ -67,15 +67,22 @@ export function Sidebar({
   ];
 
   return (
-    <aside class="hidden md:flex md:flex-col w-60 shrink-0 border-r border-[var(--tp-border)] bg-[var(--tp-surface-muted)]/45 select-none">
-      {/* Brand */}
-      <div class="px-4 h-14 flex items-center gap-2.5 border-b border-[var(--tp-border)]">
-        <img src="/favicon.svg" alt="" class="w-7 h-7 rounded-md shrink-0" />
-        <span class="text-base font-bold tracking-tight">{dict.app.name}</span>
+    <aside class="hidden md:flex md:flex-col w-60 shrink-0 border-r border-[var(--tp-border)] bg-[var(--tp-surface-muted)]/75 select-none">
+      {/* Collage Brand Lockup */}
+      <div class="px-4 h-14 flex items-center justify-between gap-2 border-b border-[var(--tp-border)]">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/favicon.svg"
+            alt=""
+            class="w-7 h-7 rounded-md shrink-0 border border-[var(--tp-border)]"
+          />
+          <span class="tp-display text-base font-bold truncate">{dict.app.name}</span>
+        </div>
+        <span class="tp-stamp shrink-0">LOCAL</span>
       </div>
 
       {/* Import Actions */}
-      <div class="p-3 grid grid-cols-2 gap-1.5 border-b border-[var(--tp-border)]">
+      <div class="p-3 grid grid-cols-2 gap-1.5 border-b border-dashed border-[var(--tp-border)]">
         <button
           type="button"
           onClick={onImportFiles}
@@ -96,7 +103,7 @@ export function Sidebar({
 
       {/* Primary Navigation */}
       <div class="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
-        <nav class="space-y-0.5" aria-label={dict.nav.library}>
+        <nav class="space-y-1" aria-label={dict.nav.library}>
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;
@@ -107,18 +114,22 @@ export function Sidebar({
                 onClick={() => {
                   activeViewSignal.value = item.id;
                 }}
-                class={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium border-0 cursor-pointer transition-colors ${
+                class={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs cursor-pointer transition-all ${
                   active
-                    ? 'bg-[var(--tp-accent-soft)] text-[var(--tp-accent)] font-semibold'
-                    : 'bg-transparent text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)]'
+                    ? 'tp-cutout border-l-3 border-l-[var(--tp-accent)] text-[var(--tp-ink)] font-semibold'
+                    : 'border border-transparent bg-transparent text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] font-medium'
                 }`}
               >
                 <span class="flex items-center gap-2.5 min-w-0">
-                  <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
+                  <Icon
+                    size={15}
+                    strokeWidth={active ? 2.2 : 1.8}
+                    class={active ? 'text-[var(--tp-accent)]' : 'text-[var(--tp-ink-muted)]'}
+                  />
                   <span class="truncate">{item.label}</span>
                 </span>
                 {item.count > 0 && (
-                  <span class="tp-tabular text-[11px] text-[var(--tp-ink-muted)]">
+                  <span class="tp-mono text-[11px] text-[var(--tp-ink-muted)]">
                     {item.count}
                   </span>
                 )}
@@ -130,7 +141,7 @@ export function Sidebar({
         {/* Playlists Section */}
         <div>
           <div class="px-3 mb-1.5 flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--tp-ink-muted)]">
+            <span class="tp-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--tp-ink-muted)]">
               {dict.nav.playlists}
             </span>
             <button
@@ -167,17 +178,17 @@ export function Sidebar({
             </div>
           )}
 
-          <div class="space-y-0.5">
+          <div class="space-y-1">
             {playlists.map((pl) => {
               const viewId: LibraryViewId = `playlist:${pl.id}`;
               const active = activeView === viewId;
               return (
                 <div
                   key={pl.id}
-                  class={`group flex items-center justify-between rounded-lg px-3 py-2 text-xs transition-colors ${
+                  class={`group flex items-center justify-between rounded-lg px-3 py-2 text-xs transition-all ${
                     active
-                      ? 'bg-[var(--tp-accent-soft)] text-[var(--tp-accent)] font-semibold'
-                      : 'text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)]'
+                      ? 'tp-cutout border-l-3 border-l-[var(--tp-accent)] text-[var(--tp-ink)] font-semibold'
+                      : 'border border-transparent text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)]'
                   }`}
                 >
                   <button
@@ -187,12 +198,15 @@ export function Sidebar({
                     }}
                     class="flex items-center gap-2.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit font-inherit"
                   >
-                    <ListMusic size={14} strokeWidth={1.9} class="shrink-0" />
+                    <span
+                      class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                      style={{ backgroundColor: getPlaylistDotColor(pl.name) }}
+                    />
                     <span class="truncate">{pl.name}</span>
                   </button>
 
                   <div class="flex items-center gap-1 shrink-0">
-                    <span class="tp-tabular text-[11px] text-[var(--tp-ink-muted)]">
+                    <span class="tp-mono text-[11px] text-[var(--tp-ink-muted)]">
                       {pl.trackIds.length}
                     </span>
                     <button

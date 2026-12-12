@@ -91,7 +91,7 @@ import {
   formatSpeed,
   slugifyTitle,
 } from '../utils/formatters';
-import { CoverArt } from './CoverArt';
+import { CoverArt, getSleevePalette } from './CoverArt';
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from './ui/Popover';
 import { Slider } from './ui/Slider';
 import { Switch } from './ui/Switch';
@@ -237,6 +237,7 @@ export function NowPlayingPanel() {
   const techBadge = track
     ? [track.codec, formatBitrateKbps(track.bitrate)].filter(Boolean).join(' · ')
     : '';
+  const sleeveTint = track ? getSleevePalette(track.title).shapeA : '#C94A2A';
 
   const eqPresets: Array<{ id: Exclude<EqPresetId, 'custom'>; label: string }> = [
     { id: 'normal', label: dict.audioFx.presetNormal },
@@ -289,9 +290,7 @@ export function NowPlayingPanel() {
 
       {/* Panel Header */}
       <div class="tp-safe-top shrink-0 h-14 px-4 border-b border-[var(--tp-border)] flex items-center justify-between">
-        <span class="text-xs font-semibold uppercase tracking-wider text-[var(--tp-ink-muted)]">
-          {dict.player.nowPlaying}
-        </span>
+        <span class="tp-stamp">{dict.player.nowPlaying}</span>
 
         <button
           type="button"
@@ -310,16 +309,27 @@ export function NowPlayingPanel() {
       <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
         {track ? (
           <>
-            {/* Cover & Track Info */}
-            <div class="flex flex-col sm:flex-row md:flex-col items-center text-center sm:text-left md:text-center gap-3.5">
-              <CoverArt
-                title={track.title}
-                artworkDataUrl={track.artworkDataUrl}
-                size="lg"
-              />
+            {/* Collage Polaroid Cover & Track Info */}
+            <div
+              class="relative -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 pt-6 pb-5 border-b border-dashed border-[var(--tp-border)] flex flex-col sm:flex-row md:flex-col items-center text-center sm:text-left md:text-center gap-4"
+              style={{
+                background: `radial-gradient(circle at 50% 25%, ${sleeveTint}22, transparent 72%)`,
+              }}
+            >
+              <div class="tp-tilt-xs relative pt-1">
+                <span class="tp-tape-strip absolute -top-1 left-1/2 -translate-x-1/2 w-16 h-4 -rotate-2 z-10" />
+                <CoverArt
+                  title={track.title}
+                  artworkDataUrl={track.artworkDataUrl}
+                  size="lg"
+                  variant="polaroid"
+                  caption={track.artist || dict.library.unknownArtist}
+                />
+              </div>
+
               <div class="min-w-0 w-full">
                 <div class="flex items-center justify-center sm:justify-start md:justify-center gap-2">
-                  <h2 class="text-base font-bold tracking-tight truncate">{track.title}</h2>
+                  <h2 class="tp-display text-lg font-bold truncate">{track.title}</h2>
                   <button
                     type="button"
                     onClick={() => void toggleFavoriteAction(track.id)}
@@ -335,15 +345,10 @@ export function NowPlayingPanel() {
                     />
                   </button>
                 </div>
-                <p class="text-xs text-[var(--tp-ink-muted)] truncate mt-0.5">
-                  {track.artist || dict.library.unknownArtist}
-                  {track.album ? ` · ${track.album}` : ''}
-                </p>
-                {techBadge && (
-                  <span class="inline-block mt-1.5 px-2 py-0.5 rounded bg-[var(--tp-surface-muted)] border border-[var(--tp-border)] text-[10px] tp-tabular font-medium text-[var(--tp-ink-muted)]">
-                    {techBadge}
-                  </span>
+                {track.album && (
+                  <p class="text-xs text-[var(--tp-ink-muted)] truncate mt-0.5">{track.album}</p>
                 )}
+                {techBadge && <span class="tp-stamp mt-2">{techBadge}</span>}
               </div>
             </div>
 
@@ -541,9 +546,9 @@ export function NowPlayingPanel() {
               onValueChange={(val) => {
                 nowPlayingTabSignal.value = val as NowPlayingTab;
               }}
-              className="pt-2 border-t border-[var(--tp-border)]"
+              className="pt-3 border-t border-dashed border-[var(--tp-border)]"
             >
-              <TabsList className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-[var(--tp-surface-muted)] mb-4">
+              <TabsList className="grid grid-cols-4 gap-1 p-1 rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] mb-4">
                 {(
                   [
                     { id: 'queue', label: dict.nowPlaying.tabQueue },
@@ -585,7 +590,7 @@ export function NowPlayingPanel() {
                     {dict.nowPlaying.queueEmpty}
                   </p>
                 ) : (
-                  <div class="divide-y divide-[var(--tp-border)] border border-[var(--tp-border)] rounded-xl">
+                  <div class="tp-cutout divide-y divide-dashed divide-[var(--tp-border)] overflow-hidden">
                     {queueTracks.map((qTr, idx) => {
                       const isCurrent = qTr.id === track.id;
                       return (
@@ -741,12 +746,12 @@ export function NowPlayingPanel() {
                     {dict.nowPlaying.notesEmpty}
                   </p>
                 ) : (
-                  <div class="divide-y divide-[var(--tp-border)] border border-[var(--tp-border)] rounded-xl">
+                  <div class="space-y-2.5">
                     {filteredNotes.map((bm) => {
                       const stamp = formatBookmarkStamp(bm.timestampSec, duration);
                       const isEditing = editingId === bm.id;
                       return (
-                        <div key={bm.id} class="p-2.5">
+                        <div key={bm.id} class="tp-cutout p-3">
                           <div class="flex items-center justify-between gap-2">
                             <button
                               type="button"

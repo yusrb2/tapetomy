@@ -63,7 +63,7 @@ export function SettingsModal() {
       <div class="space-y-5">
         {/* Theme */}
         <div>
-          <p class="text-xs font-semibold text-[var(--tp-ink-muted)] mb-2">
+          <p class="tp-mono text-[11px] uppercase tracking-wider font-semibold text-[var(--tp-ink-muted)] mb-2">
             {dict.settings.themeLabel}
           </p>
           <div class="grid grid-cols-3 gap-2">
@@ -83,7 +83,7 @@ export function SettingsModal() {
 
         {/* Language */}
         <div>
-          <p class="text-xs font-semibold text-[var(--tp-ink-muted)] mb-2">
+          <p class="tp-mono text-[11px] uppercase tracking-wider font-semibold text-[var(--tp-ink-muted)] mb-2">
             {dict.settings.languageLabel}
           </p>
           <div class="grid grid-cols-2 gap-2">
@@ -108,7 +108,7 @@ export function SettingsModal() {
 
         {/* Default Speed */}
         <div>
-          <p class="text-xs font-semibold text-[var(--tp-ink-muted)] mb-2">
+          <p class="tp-mono text-[11px] uppercase tracking-wider font-semibold text-[var(--tp-ink-muted)] mb-2">
             {dict.settings.defaultSpeedLabel}
           </p>
           <div class="grid grid-cols-4 gap-2">

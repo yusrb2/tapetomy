@@ -155,7 +155,7 @@ export function applyThemeToDom(mode: ThemeMode): void {
     document.documentElement.setAttribute('data-theme', resolved);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', resolved === 'dark' ? '#0F0F11' : '#FFFFFF');
+      meta.setAttribute('content', resolved === 'dark' ? '#151412' : '#F3EDE2');
     }
   }
   try {

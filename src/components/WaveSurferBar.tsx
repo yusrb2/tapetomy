@@ -21,9 +21,9 @@ export function WaveSurferBar({
   const wsRef = useRef<WaveSurfer | null>(null);
   const resolvedTheme = resolveTheme(preferencesSignal.value.theme);
 
-  const waveColor = resolvedTheme === 'dark' ? '#3f3f46' : '#d4d4d8';
-  const progressColor = resolvedTheme === 'dark' ? '#3b82f6' : '#2563eb';
-  const cursorColor = resolvedTheme === 'dark' ? '#93c5fd' : '#1d4ed8';
+  const waveColor = resolvedTheme === 'dark' ? '#48423A' : '#C7BBA6';
+  const progressColor = resolvedTheme === 'dark' ? '#E86A4A' : '#C94A2A';
+  const cursorColor = resolvedTheme === 'dark' ? '#F3EDE2' : '#1B1917';
 
   // Initialize WaveSurfer bound directly to PlayerEngine's single HTMLAudioElement
   useEffect(() => {
@@ -114,7 +114,12 @@ export function WaveSurferBar({
         </div>
       )}
 
-      <div class="relative rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)]/60 px-2 py-1.5 overflow-hidden">
+      <div class="relative rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface)] px-2.5 py-2 shadow-xs overflow-hidden">
+        {/* Subtle archival corner registration ticks */}
+        <span class="absolute top-1 left-1 w-1.5 h-1.5 border-t border-l border-[var(--tp-border-strong)] opacity-45 pointer-events-none" />
+        <span class="absolute top-1 right-1 w-1.5 h-1.5 border-t border-r border-[var(--tp-border-strong)] opacity-45 pointer-events-none" />
+        <span class="absolute bottom-1 left-1 w-1.5 h-1.5 border-b border-l border-[var(--tp-border-strong)] opacity-45 pointer-events-none" />
+        <span class="absolute bottom-1 right-1 w-1.5 h-1.5 border-b border-r border-[var(--tp-border-strong)] opacity-45 pointer-events-none" />
         {/* A-B Loop Highlight */}
         {loopStartRatio !== null && loopEndRatio !== null && loopEndRatio > loopStartRatio && (
           <div

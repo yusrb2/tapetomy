@@ -22,8 +22,8 @@ export default defineConfig({
         short_name: 'Tapetomy',
         description:
           'Offline audio, podcast & audiobook player with playlists, waveform scrubbing, 5-band EQ, silence trimming, synced lyrics, and bookmarks.',
-        theme_color: '#FFFFFF',
-        background_color: '#FFFFFF',
+        theme_color: '#F3EDE2',
+        background_color: '#F3EDE2',
         display: 'standalone',
         icons: [
           {

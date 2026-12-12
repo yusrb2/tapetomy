@@ -1,71 +1,133 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: "Inter";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/inter-latin-400-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Inter";
+  font-family: "Bricolage Grotesque";
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url("/fonts/inter-latin-500-normal.woff2") format("woff2");
+  src: url("/fonts/bricolage-grotesque-latin-500-normal.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Inter";
+  font-family: "Bricolage Grotesque";
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url("/fonts/inter-latin-600-normal.woff2") format("woff2");
+  src: url("/fonts/bricolage-grotesque-latin-600-normal.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Inter";
+  font-family: "Bricolage Grotesque";
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url("/fonts/inter-latin-700-normal.woff2") format("woff2");
+  src: url("/fonts/bricolage-grotesque-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
 }
 
 :root,
 [data-theme="light"] {
-  --tp-bg: #ffffff;
-  --tp-surface: #ffffff;
-  --tp-surface-muted: #f5f5f7;
-  --tp-surface-hover: #eceef2;
-  --tp-border: #e4e4e7;
-  --tp-ink: #09090b;
-  --tp-ink-muted: #71717a;
-  --tp-accent: #2563eb;
-  --tp-accent-hover: #1d4ed8;
-  --tp-accent-soft: rgba(37, 99, 235, 0.1);
-  --tp-accent-ink: #ffffff;
-  --tp-danger: #dc2626;
-  --tp-danger-soft: rgba(220, 38, 38, 0.1);
-  --tp-wave: #d4d4d8;
+  --tp-bg: #f3ede2;
+  --tp-surface: #fbf8f2;
+  --tp-surface-muted: #eae2d3;
+  --tp-surface-hover: #e2d8c5;
+  --tp-border: #cfc4b0;
+  --tp-border-strong: #25221e;
+  --tp-ink: #1b1917;
+  --tp-ink-muted: #635b50;
+  --tp-accent: #c94a2a;
+  --tp-accent-hover: #ac3a1e;
+  --tp-accent-soft: rgba(201, 74, 42, 0.12);
+  --tp-accent-ink: #fbf8f2;
+  --tp-danger: #c9362b;
+  --tp-danger-soft: rgba(201, 54, 43, 0.12);
+  --tp-wave: #c7bba6;
+  --tp-tape: rgba(226, 207, 165, 0.72);
+  --tp-tape-border: rgba(154, 134, 96, 0.34);
+  --tp-stamp-bg: #ebe3d5;
+  --tp-paper-shadow: 0 2px 5px rgba(27, 25, 23, 0.06), 3px 4px 0 rgba(27, 25, 23, 0.09);
+  --tp-paper-shadow-lg: 0 6px 14px rgba(27, 25, 23, 0.09), 4px 6px 0 rgba(27, 25, 23, 0.12);
+  --tp-dot-ink: rgba(99, 91, 80, 0.12);
   --tp-keyboard-offset: 0px;
 }
 
 [data-theme="dark"] {
-  --tp-bg: #0f0f11;
-  --tp-surface: #16161a;
-  --tp-surface-muted: #1e1e24;
-  --tp-surface-hover: #27272e;
-  --tp-border: #27272e;
-  --tp-ink: #f4f4f5;
-  --tp-ink-muted: #a1a1aa;
-  --tp-accent: #3b82f6;
-  --tp-accent-hover: #60a5fa;
-  --tp-accent-soft: rgba(59, 130, 246, 0.16);
-  --tp-accent-ink: #ffffff;
+  --tp-bg: #151412;
+  --tp-surface: #1e1c19;
+  --tp-surface-muted: #282521;
+  --tp-surface-hover: #332f29;
+  --tp-border: #36312a;
+  --tp-border-strong: #5c5347;
+  --tp-ink: #f3ede2;
+  --tp-ink-muted: #a89f91;
+  --tp-accent: #e86a4a;
+  --tp-accent-hover: #f27e60;
+  --tp-accent-soft: rgba(232, 106, 74, 0.16);
+  --tp-accent-ink: #151412;
   --tp-danger: #f87171;
-  --tp-danger-soft: rgba(248, 113, 113, 0.14);
-  --tp-wave: #3f3f46;
+  --tp-danger-soft: rgba(248, 113, 113, 0.16);
+  --tp-wave: #48423a;
+  --tp-tape: rgba(198, 174, 128, 0.28);
+  --tp-tape-border: rgba(224, 203, 162, 0.22);
+  --tp-stamp-bg: #2a2621;
+  --tp-paper-shadow: 0 3px 8px rgba(0, 0, 0, 0.28), 3px 4px 0 rgba(0, 0, 0, 0.34);
+  --tp-paper-shadow-lg: 0 8px 18px rgba(0, 0, 0, 0.4), 4px 6px 0 rgba(0, 0, 0, 0.44);
+  --tp-dot-ink: rgba(243, 237, 226, 0.07);
   --tp-keyboard-offset: 0px;
 }
 
@@ -78,15 +140,130 @@ body {
   margin: 0;
   padding: 0;
   background-color: var(--tp-bg);
+  background-image:
+    radial-gradient(var(--tp-dot-ink) 1px, transparent 1px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='0.032'/%3E%3C/svg%3E");
+  background-size: 20px 20px, 160px 160px;
   color: var(--tp-ink);
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 
-.tp-tabular {
+.tp-display {
+  font-family: "Bricolage Grotesque", "DM Sans", sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.tp-mono {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+.tp-tabular {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lifted paper cutout card */
+.tp-cutout {
+  background-color: var(--tp-surface);
+  border: 1px solid var(--tp-border);
+  box-shadow: var(--tp-paper-shadow);
+  border-radius: 0.75rem;
+}
+
+.tp-cutout-interactive {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 180ms ease;
+}
+
+.tp-cutout-interactive:hover {
+  border-color: var(--tp-border-strong);
+  box-shadow: var(--tp-paper-shadow-lg);
+}
+
+/* Subtle collage angles that straighten on hover */
+.tp-tilt-l {
+  transform: rotate(-1deg);
+}
+.tp-tilt-r {
+  transform: rotate(0.9deg);
+}
+.tp-tilt-xs {
+  transform: rotate(-0.5deg);
+}
+.tp-tilt-xr {
+  transform: rotate(0.5deg);
+}
+
+.tp-tilt-l,
+.tp-tilt-r,
+.tp-tilt-xs,
+.tp-tilt-xr {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 180ms ease;
+}
+
+.tp-tilt-l:hover,
+.tp-tilt-r:hover,
+.tp-tilt-xs:hover,
+.tp-tilt-xr:hover,
+.tp-tilt-l:focus-within,
+.tp-tilt-r:focus-within,
+.tp-tilt-xs:focus-within,
+.tp-tilt-xr:focus-within {
+  transform: rotate(0deg) translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-tilt-l,
+  .tp-tilt-r,
+  .tp-tilt-xs,
+  .tp-tilt-xr {
+    transform: none;
+  }
+  .tp-tilt-l:hover,
+  .tp-tilt-r:hover,
+  .tp-tilt-xs:hover,
+  .tp-tilt-xr:hover {
+    transform: none;
+  }
+}
+
+/* Translucent paper masking tape accent */
+.tp-tape-strip {
+  pointer-events: none;
+  background-color: var(--tp-tape);
+  border-top: 1px solid var(--tp-tape-border);
+  border-bottom: 1px solid var(--tp-tape-border);
+  backdrop-filter: blur(1px);
+  clip-path: polygon(2% 8%, 98% 0%, 100% 92%, 0% 100%);
+}
+
+/* Archival mono catalog / stamp badge */
+.tp-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.45rem;
+  border-radius: 0.25rem;
+  border: 1px dashed var(--tp-border-strong);
+  background-color: var(--tp-stamp-bg);
+  color: var(--tp-ink-muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Matte polaroid / record sleeve frame */
+.tp-polaroid {
+  background-color: var(--tp-surface);
+  border: 1px solid var(--tp-border);
+  padding: 0.5rem 0.5rem 1.25rem;
+  border-radius: 0.5rem;
+  box-shadow: var(--tp-paper-shadow-lg);
 }
 
 .tp-icon-btn {
@@ -98,7 +275,7 @@ body {
   background: transparent;
   color: var(--tp-ink);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, transform 90ms ease;
+  transition: background-color 150ms ease, color 150ms ease, transform 90ms ease, border-color 150ms ease;
 }
 
 .tp-icon-btn:hover:not(:disabled) {
@@ -125,11 +302,16 @@ body {
   color: var(--tp-ink);
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease;
 }
 
 .tp-btn:hover:not(:disabled) {
   background-color: var(--tp-surface-hover);
+  border-color: var(--tp-border-strong);
+}
+
+.tp-btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .tp-btn:disabled {
@@ -154,7 +336,8 @@ body {
   color: var(--tp-accent-ink);
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 140ms ease, transform 90ms ease;
+  box-shadow: 0 1px 2px rgba(27, 25, 23, 0.14);
+  transition: background-color 150ms ease, transform 90ms ease, box-shadow 150ms ease;
 }
 
 .tp-btn-primary:hover:not(:disabled) {
@@ -184,6 +367,6 @@ body {
 
 @media (min-width: 768px) {
   .tp-mobile-scroll-pad {
-    padding-bottom: 1.5rem;
+    padding-bottom: 1.75rem;
   }
 }

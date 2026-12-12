@@ -141,10 +141,14 @@ export function App() {
         {/* Center Main Column */}
         <div class="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Top Bar */}
-          <header class="tp-safe-top shrink-0 h-14 px-4 sm:px-6 border-b border-[var(--tp-border)] bg-[var(--tp-surface)] flex items-center justify-between md:justify-end gap-3 sticky top-0 z-20">
+          <header class="tp-safe-top shrink-0 h-14 px-4 sm:px-6 border-b border-[var(--tp-border)] bg-[var(--tp-surface)]/92 backdrop-blur-sm flex items-center justify-between md:justify-end gap-3 sticky top-0 z-20">
             <div class="flex md:hidden items-center gap-2 min-w-0">
-              <img src="/favicon.svg" alt="" class="w-6 h-6 rounded-md shrink-0" />
-              <span class="text-base font-bold tracking-tight">{dict.app.name}</span>
+              <img
+                src="/favicon.svg"
+                alt=""
+                class="w-6 h-6 rounded-md shrink-0 border border-[var(--tp-border)]"
+              />
+              <span class="tp-display text-base font-bold truncate">{dict.app.name}</span>
             </div>
 
             <div class="flex items-center gap-1.5">
@@ -225,7 +229,7 @@ export function App() {
 
       {/* Mobile Floating Mini-Player Bar */}
       {activeTrack && (
-        <div class="md:hidden fixed left-3 right-3 bottom-16 z-30 rounded-xl border border-[var(--tp-border)] bg-[var(--tp-surface)] shadow-lg overflow-hidden">
+        <div class="md:hidden fixed left-3 right-3 bottom-16 z-30 tp-cutout rounded-xl overflow-hidden">
           <div class="px-3 py-2 flex items-center justify-between gap-3">
             <button
               type="button"
@@ -240,8 +244,8 @@ export function App() {
                 size="xs"
               />
               <div class="min-w-0 flex-1">
-                <p class="text-xs font-semibold truncate">{activeTrack.title}</p>
-                <p class="text-[11px] text-[var(--tp-ink-muted)] tp-tabular truncate">
+                <p class="tp-display text-xs font-bold truncate">{activeTrack.title}</p>
+                <p class="text-[11px] text-[var(--tp-ink-muted)] tp-mono truncate">
                   {formatDuration(elapsed)} / {formatDuration(duration)}
                 </p>
               </div>

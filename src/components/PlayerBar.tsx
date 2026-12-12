@@ -148,7 +148,7 @@ export function PlayerBar() {
         : dict.player.repeatOff;
 
   return (
-    <footer class="hidden md:grid md:grid-cols-12 items-center gap-4 h-20 px-5 border-t border-[var(--tp-border)] bg-[var(--tp-surface)] shrink-0 z-20">
+    <footer class="hidden md:grid md:grid-cols-12 items-center gap-4 h-20 px-5 border-t border-[var(--tp-border)] bg-[var(--tp-surface)]/95 backdrop-blur-sm shrink-0 z-20">
       {/* Left: Track Info */}
       <div class="col-span-3 flex items-center gap-3 min-w-0">
         {track ? (
@@ -162,7 +162,7 @@ export function PlayerBar() {
             >
               <CoverArt title={track.title} artworkDataUrl={track.artworkDataUrl} size="sm" />
               <div class="min-w-0 flex-1">
-                <p class="text-xs font-semibold truncate">{track.title}</p>
+                <p class="tp-display text-xs font-bold truncate">{track.title}</p>
                 <p class="text-[11px] text-[var(--tp-ink-muted)] truncate">
                   {track.artist || dict.library.unknownArtist}
                 </p>

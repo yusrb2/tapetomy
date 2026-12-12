@@ -2,10 +2,12 @@ import {
   Check,
   FolderPlus,
   Heart,
+  LayoutGrid,
+  List,
   ListMusic,
   ListPlus,
   MoreHorizontal,
-  Music,
+  Pause,
   Play,
   Plus,
   Search,
@@ -44,11 +46,135 @@ import {
   tracksByIdSignal,
   tracksSignal,
 } from '../state/store';
-import type { AudioTrack, SortOption } from '../types/domain';
+import type { AudioTrack, Playlist, SortOption } from '../types/domain';
 import { formatBitrateKbps, formatBookmarkStamp, formatDuration } from '../utils/formatters';
-import { CoverArt } from './CoverArt';
+import { CoverArt, getPlaylistDotColor } from './CoverArt';
 import { Dialog } from './ui/Dialog';
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from './ui/Popover';
+
+type LibraryDisplayMode = 'grid' | 'list';
+
+const VIEW_MODE_KEY = 'tapetomy-library-view';
+const TILT_PATTERN = ['tp-tilt-xs', 'tp-tilt-xr', 'tp-tilt-l', 'tp-tilt-r'] as const;
+
+function readInitialViewMode(): LibraryDisplayMode {
+  try {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(VIEW_MODE_KEY) : null;
+    if (saved === 'list' || saved === 'grid') return saved;
+  } catch {
+    // Ignore storage read error
+  }
+  return 'grid';
+}
+
+function TrackActionsMenu({
+  track,
+  playlists,
+  activePlaylist,
+}: {
+  track: AudioTrack;
+  playlists: Playlist[];
+  activePlaylist: Playlist | null;
+}) {
+  const dict = t.value;
+
+  return (
+    <PopoverRoot>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Track options"
+          class="tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)] shrink-0"
+        >
+          <MoreHorizontal size={16} strokeWidth={2} />
+        </button>
+      </PopoverTrigger>
+      <PopoverPortal>
+        <PopoverContent
+          align="end"
+          sideOffset={6}
+          className="z-50 w-52 rounded-xl border border-[var(--tp-border)] bg-[var(--tp-surface)] p-1.5 shadow-lg text-xs"
+        >
+          <button
+            type="button"
+            onClick={() => playNextInQueue(track.id)}
+            class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer"
+          >
+            <ListPlus size={14} strokeWidth={1.9} />
+            <span>{dict.library.playNext}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => addToQueue(track.id)}
+            class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer"
+          >
+            <ListMusic size={14} strokeWidth={1.9} />
+            <span>{dict.library.addToQueue}</span>
+          </button>
+
+          {playlists.length > 0 && (
+            <div class="my-1 pt-1 border-t border-dashed border-[var(--tp-border)]">
+              <p class="px-3 py-1 tp-mono text-[10px] font-medium uppercase tracking-wider text-[var(--tp-ink-muted)]">
+                {dict.library.addToPlaylist}
+              </p>
+              {playlists.map((pl) => {
+                const inPl = pl.trackIds.includes(track.id);
+                return (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    onClick={() =>
+                      void (inPl
+                        ? removeTrackFromPlaylistAction(pl.id, track.id)
+                        : addTrackToPlaylistAction(pl.id, track.id))
+                    }
+                    class="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer"
+                  >
+                    <span class="flex items-center gap-2 min-w-0">
+                      <span
+                        class="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: getPlaylistDotColor(pl.name) }}
+                      />
+                      <span class="truncate">{pl.name}</span>
+                    </span>
+                    {inPl && (
+                      <Check
+                        size={13}
+                        strokeWidth={2.2}
+                        class="text-[var(--tp-accent)] shrink-0"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activePlaylist && (
+            <button
+              type="button"
+              onClick={() => void removeTrackFromPlaylistAction(activePlaylist.id, track.id)}
+              class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer border-t border-[var(--tp-border)] mt-1"
+            >
+              <Trash2 size={14} strokeWidth={1.9} />
+              <span>{dict.app.delete}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => requestRemoveTrack(track.id)}
+            class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-danger)] hover:bg-[var(--tp-danger-soft)] cursor-pointer mt-0.5"
+          >
+            <Trash2 size={14} strokeWidth={1.9} />
+            <span>{dict.library.removeTrack}</span>
+          </button>
+        </PopoverContent>
+      </PopoverPortal>
+    </PopoverRoot>
+  );
+}
 
 export function LibraryView({
   onImportFiles,
@@ -75,6 +201,16 @@ export function LibraryView({
 
   const [isDragging, setIsDragging] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [viewMode, setViewMode] = useState<LibraryDisplayMode>(readInitialViewMode);
+
+  const changeViewMode = (mode: LibraryDisplayMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, mode);
+    } catch {
+      // Ignore storage write error
+    }
+  };
 
   const activePlaylistId = view.startsWith('playlist:') ? view.slice('playlist:'.length) : null;
   const activePlaylist = activePlaylistId
@@ -90,12 +226,13 @@ export function LibraryView({
     }
   };
 
-  // Mobile Playlists index view
+  // Mobile Playlists index view (Scrapbook stack cards)
   if (mobilePlaylistsMode && !activePlaylist) {
     return (
-      <div class="p-4 space-y-4">
+      <div class="p-4 space-y-5">
         <div class="flex items-center justify-between">
-          <h2 class="text-lg font-bold tracking-tight">{dict.nav.playlists}</h2>
+          <h2 class="tp-display text-xl font-bold">{dict.nav.playlists}</h2>
+          <span class="tp-stamp">{playlists.length}</span>
         </div>
 
         <form
@@ -120,13 +257,18 @@ export function LibraryView({
         </form>
 
         {playlists.length === 0 ? (
-          <div class="py-12 text-center text-sm text-[var(--tp-ink-muted)]">
+          <div class="tp-cutout py-12 px-4 text-center text-sm text-[var(--tp-ink-muted)]">
             {dict.library.noPlaylists}
           </div>
         ) : (
-          <div class="divide-y divide-[var(--tp-border)] border border-[var(--tp-border)] rounded-xl bg-[var(--tp-surface)]">
-            {playlists.map((pl) => (
-              <div key={pl.id} class="flex items-center justify-between px-4 py-3">
+          <div class="grid grid-cols-1 gap-3.5">
+            {playlists.map((pl, idx) => (
+              <div
+                key={pl.id}
+                class={`tp-cutout tp-cutout-interactive relative px-4 py-3.5 flex items-center justify-between ${
+                  idx % 2 === 0 ? 'tp-tilt-xs' : 'tp-tilt-xr'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -134,12 +276,15 @@ export function LibraryView({
                   }}
                   class="flex items-center gap-3 flex-1 min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
                 >
-                  <div class="w-10 h-10 rounded-lg bg-[var(--tp-surface-muted)] border border-[var(--tp-border)] flex items-center justify-center text-[var(--tp-ink-muted)]">
-                    <ListMusic size={18} strokeWidth={1.8} />
+                  <div
+                    class="w-10 h-10 rounded-lg border border-[var(--tp-border)] flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: getPlaylistDotColor(pl.name), color: '#FBF8F2' }}
+                  >
+                    <ListMusic size={18} strokeWidth={1.9} />
                   </div>
                   <div class="min-w-0">
-                    <p class="text-sm font-semibold truncate">{pl.name}</p>
-                    <p class="text-xs text-[var(--tp-ink-muted)] tp-tabular">
+                    <p class="tp-display text-sm font-bold truncate">{pl.name}</p>
+                    <p class="tp-mono text-[11px] text-[var(--tp-ink-muted)] mt-0.5">
                       {interpolate(dict.library.trackCount, { count: pl.trackIds.length })}
                     </p>
                   </div>
@@ -160,7 +305,7 @@ export function LibraryView({
     );
   }
 
-  // Global Bookmarks View
+  // Global Bookmarks View (Scrapbook Notes Collage)
   if (view === 'bookmarks') {
     const q = query.trim().toLowerCase();
     const filteredBookmarks = allBookmarks.filter((bm) => {
@@ -172,9 +317,12 @@ export function LibraryView({
     });
 
     return (
-      <div class="p-4 sm:p-6 space-y-4">
+      <div class="p-4 sm:p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-xl font-bold tracking-tight">{dict.library.allBookmarks}</h2>
+          <div class="flex items-center gap-2.5">
+            <h2 class="tp-display text-2xl font-bold">{dict.library.allBookmarks}</h2>
+            <span class="tp-stamp">{filteredBookmarks.length}</span>
+          </div>
           <div class="relative w-full sm:w-64">
             <Search
               size={14}
@@ -194,16 +342,24 @@ export function LibraryView({
         </div>
 
         {filteredBookmarks.length === 0 ? (
-          <div class="py-16 text-center text-sm text-[var(--tp-ink-muted)]">
+          <div class="tp-cutout py-16 text-center text-sm text-[var(--tp-ink-muted)]">
             {dict.library.emptyBookmarks}
           </div>
         ) : (
-          <div class="divide-y divide-[var(--tp-border)] border border-[var(--tp-border)] rounded-xl bg-[var(--tp-surface)]">
-            {filteredBookmarks.map((bm) => {
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredBookmarks.map((bm, idx) => {
               const tr = tracksMap.get(bm.trackId);
               const stamp = formatBookmarkStamp(bm.timestampSec, tr?.durationSec ?? 0);
               return (
-                <div key={bm.id} class="p-3.5 flex items-start justify-between gap-3">
+                <div
+                  key={bm.id}
+                  class={`tp-cutout tp-cutout-interactive relative p-4 flex items-start justify-between gap-3 ${
+                    TILT_PATTERN[idx % TILT_PATTERN.length]
+                  }`}
+                >
+                  {idx === 0 && (
+                    <span class="tp-tape-strip absolute -top-2 left-6 w-14 h-4 -rotate-3" />
+                  )}
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
                       <button
@@ -218,7 +374,7 @@ export function LibraryView({
                           }
                           nowPlayingOpenSignal.value = true;
                         }}
-                        class="px-2 py-0.5 rounded-md bg-[var(--tp-accent-soft)] text-[var(--tp-accent)] text-xs font-semibold tp-tabular border-0 cursor-pointer"
+                        class="px-2 py-0.5 rounded bg-[var(--tp-accent-soft)] border border-[var(--tp-accent)]/35 text-[var(--tp-accent)] text-xs font-semibold tp-mono cursor-pointer hover:bg-[var(--tp-accent)] hover:text-[var(--tp-accent-ink)] transition-colors"
                       >
                         {stamp}
                       </button>
@@ -226,7 +382,7 @@ export function LibraryView({
                         {tr?.title || bm.trackTitle}
                       </span>
                     </div>
-                    <p class="mt-1.5 text-sm text-[var(--tp-ink)]">
+                    <p class="mt-2 text-sm text-[var(--tp-ink)] leading-relaxed">
                       {bm.note.trim() || dict.library.allBookmarks}
                     </p>
                   </div>
@@ -293,6 +449,10 @@ export function LibraryView({
     ? (bookmarksByTrack[confirmRemoveId]?.length ?? 0)
     : 0;
 
+  const continueList = continueListeningTracksSignal.value;
+  const primaryContinue = continueList[0] ?? null;
+  const secondaryContinue = continueList.slice(1, 3);
+
   return (
     <div
       onDragOver={(e) => {
@@ -301,7 +461,7 @@ export function LibraryView({
       }}
       onDragLeave={() => setIsDragging(false)}
       onDrop={handleDrop}
-      class={`p-4 sm:p-6 space-y-5 min-h-full transition-colors ${
+      class={`p-4 sm:p-6 space-y-6 min-h-full transition-colors ${
         isDragging ? 'bg-[var(--tp-accent-soft)]/30' : ''
       }`}
     >
@@ -319,14 +479,14 @@ export function LibraryView({
               ←
             </button>
           )}
-          <h2 class="text-xl font-bold tracking-tight truncate">{heading}</h2>
-          <span class="tp-tabular text-xs text-[var(--tp-ink-muted)] shrink-0">
+          <h2 class="tp-display text-2xl font-bold truncate">{heading}</h2>
+          <span class="tp-stamp shrink-0">
             {interpolate(dict.library.trackCount, { count: sorted.length })}
           </span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <div class="relative flex-1 sm:w-56">
+          <div class="relative flex-1 sm:w-52">
             <Search
               size={14}
               strokeWidth={2}
@@ -357,6 +517,42 @@ export function LibraryView({
             <option value="progress">{dict.library.sortProgress}</option>
           </select>
 
+          {/* Grid / List View Switcher */}
+          <div
+            class="inline-flex rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] p-0.5"
+            role="group"
+            aria-label={`${dict.library.viewGrid} / ${dict.library.viewList}`}
+          >
+            <button
+              type="button"
+              onClick={() => changeViewMode('grid')}
+              aria-label={dict.library.viewGrid}
+              title={dict.library.viewGrid}
+              class={`px-2 py-1 rounded-md border-0 cursor-pointer flex items-center gap-1 text-[11px] font-medium transition-colors ${
+                viewMode === 'grid'
+                  ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
+                  : 'bg-transparent text-[var(--tp-ink-muted)]'
+              }`}
+            >
+              <LayoutGrid size={13} strokeWidth={2} />
+              <span class="hidden lg:inline">{dict.library.viewGrid}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => changeViewMode('list')}
+              aria-label={dict.library.viewList}
+              title={dict.library.viewList}
+              class={`px-2 py-1 rounded-md border-0 cursor-pointer flex items-center gap-1 text-[11px] font-medium transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-[var(--tp-surface)] text-[var(--tp-ink)] shadow-xs'
+                  : 'bg-transparent text-[var(--tp-ink-muted)]'
+              }`}
+            >
+              <List size={13} strokeWidth={2} />
+              <span class="hidden lg:inline">{dict.library.viewList}</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onImportFiles}
@@ -369,78 +565,293 @@ export function LibraryView({
       </div>
 
       {isBusy && (
-        <div class="px-3.5 py-2.5 rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] text-xs font-medium text-[var(--tp-ink-muted)]">
+        <div class="tp-cutout px-4 py-2.5 text-xs font-medium text-[var(--tp-ink-muted)]">
           {dict.library.importing}
         </div>
       )}
 
-      {/* Continue Listening Shelf (shown on All Tracks when in-progress items exist) */}
-      {view === 'all' && !q && continueListeningTracksSignal.value.length > 0 && (
-        <section class="space-y-2.5">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--tp-ink-muted)]">
-            {dict.library.continueListening}
-          </h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {continueListeningTracksSignal.value.slice(0, 3).map((tr) => {
-              const pct =
-                tr.durationSec > 0
-                  ? Math.min(100, Math.round((tr.playbackPosition / tr.durationSec) * 100))
-                  : 0;
-              return (
-                <button
-                  key={`cont-${tr.id}`}
-                  type="button"
-                  onClick={() => playTrackFromList(tr.id, listIds)}
-                  class="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--tp-border)] bg-[var(--tp-surface)] hover:bg-[var(--tp-surface-hover)] text-left cursor-pointer transition-colors"
-                >
-                  <CoverArt title={tr.title} artworkDataUrl={tr.artworkDataUrl} size="sm" />
-                  <div class="min-w-0 flex-1">
-                    <p class="text-xs font-semibold truncate">{tr.title}</p>
-                    <p class="text-[11px] text-[var(--tp-ink-muted)] tp-tabular mt-0.5">
-                      {formatDuration(tr.playbackPosition)} / {formatDuration(tr.durationSec)}
-                    </p>
-                    <div class="mt-1.5 h-1 w-full rounded-full bg-[var(--tp-border)] overflow-hidden">
-                      <div
-                        class="h-full bg-[var(--tp-accent)]"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
+      {/* Asymmetric Bento Collage Hero for Continue Listening */}
+      {view === 'all' && !q && primaryContinue && (
+        <section class="space-y-3">
+          <div class="flex items-center gap-2">
+            <span class="tp-stamp">{dict.library.continueListening}</span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {/* Primary Taped Bento Feature */}
+            <button
+              type="button"
+              onClick={() => playTrackFromList(primaryContinue.id, listIds)}
+              class="lg:col-span-7 tp-cutout tp-cutout-interactive tp-tilt-xs relative p-4 flex items-center gap-4 text-left cursor-pointer"
+            >
+              <span class="tp-tape-strip absolute -top-2 left-8 w-16 h-4 -rotate-2" />
+              <div class="relative shrink-0">
+                <CoverArt
+                  title={primaryContinue.title}
+                  artworkDataUrl={primaryContinue.artworkDataUrl}
+                  size="md"
+                />
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <span class="tp-mono text-[10px] uppercase tracking-wider text-[var(--tp-accent)] font-semibold">
+                  {dict.library.featuredResume}
+                </span>
+                <p class="tp-display text-base font-bold truncate mt-0.5">
+                  {primaryContinue.title}
+                </p>
+                <p class="text-xs text-[var(--tp-ink-muted)] truncate">
+                  {primaryContinue.artist || dict.library.unknownArtist}
+                </p>
+                <div class="mt-2.5 flex items-center gap-2.5">
+                  <div class="flex-1 h-1.5 rounded-full bg-[var(--tp-surface-muted)] overflow-hidden">
+                    <div
+                      class="h-full bg-[var(--tp-accent)]"
+                      style={{
+                        width: `${
+                          primaryContinue.durationSec > 0
+                            ? Math.min(
+                                100,
+                                Math.round(
+                                  (primaryContinue.playbackPosition / primaryContinue.durationSec) *
+                                    100,
+                                ),
+                              )
+                            : 0
+                        }%`,
+                      }}
+                    />
                   </div>
-                </button>
-              );
-            })}
+                  <span class="tp-mono text-[11px] text-[var(--tp-ink-muted)] shrink-0">
+                    {formatDuration(primaryContinue.playbackPosition)} /{' '}
+                    {formatDuration(primaryContinue.durationSec)}
+                  </span>
+                </div>
+              </div>
+
+              <span class="tp-btn-primary w-10 h-10 rounded-full shrink-0">
+                {primaryContinue.id === activeId && isPlaying ? (
+                  <Pause size={16} fill="currentColor" />
+                ) : (
+                  <Play size={16} fill="currentColor" class="ml-0.5" />
+                )}
+              </span>
+            </button>
+
+            {/* Secondary Collage Slips */}
+            <div class="lg:col-span-5 flex flex-col gap-3 justify-between">
+              {secondaryContinue.length > 0 ? (
+                secondaryContinue.map((tr, idx) => {
+                  const pct =
+                    tr.durationSec > 0
+                      ? Math.min(100, Math.round((tr.playbackPosition / tr.durationSec) * 100))
+                      : 0;
+                  return (
+                    <button
+                      key={`cont-${tr.id}`}
+                      type="button"
+                      onClick={() => playTrackFromList(tr.id, listIds)}
+                      class={`tp-cutout tp-cutout-interactive flex items-center gap-3 p-2.5 text-left cursor-pointer ${
+                        idx === 0 ? 'tp-tilt-r' : 'tp-tilt-xs'
+                      }`}
+                    >
+                      <CoverArt title={tr.title} artworkDataUrl={tr.artworkDataUrl} size="sm" />
+                      <div class="min-w-0 flex-1">
+                        <p class="tp-display text-xs font-bold truncate">{tr.title}</p>
+                        <p class="text-[11px] text-[var(--tp-ink-muted)] tp-mono mt-0.5">
+                          {formatDuration(tr.playbackPosition)} / {formatDuration(tr.durationSec)}
+                        </p>
+                        <div class="mt-1.5 h-1 w-full rounded-full bg-[var(--tp-surface-muted)] overflow-hidden">
+                          <div class="h-full bg-[var(--tp-accent)]" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              ) : (
+                <div class="tp-cutout tp-tilt-r flex-1 p-4 flex items-center justify-between gap-3 bg-[var(--tp-surface-muted)]/75">
+                  <div>
+                    <span class="tp-stamp">{dict.library.catalogLabel}</span>
+                    <p class="tp-display text-sm font-semibold mt-1.5">
+                      {interpolate(dict.library.trackCount, { count: allTracks.length })}
+                    </p>
+                  </div>
+                  <span class="tp-mono text-xs text-[var(--tp-ink-muted)]">
+                    {allBookmarks.length} ★
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </section>
       )}
 
-      {/* Main Track List / Empty State */}
+      {/* Main Track Collection or Empty State */}
       {allTracks.length === 0 ? (
-        <div class="py-16 px-4 text-center rounded-2xl border border-dashed border-[var(--tp-border)] bg-[var(--tp-surface-muted)]/35">
-          <div class="w-12 h-12 rounded-full bg-[var(--tp-surface)] border border-[var(--tp-border)] mx-auto flex items-center justify-center text-[var(--tp-ink-muted)]">
-            <Music size={22} strokeWidth={1.8} />
-          </div>
-          <h3 class="mt-4 text-base font-semibold">{dict.library.emptyTitle}</h3>
-          <p class="mt-1.5 text-sm text-[var(--tp-ink-muted)] max-w-sm mx-auto">
-            {dict.library.emptyBody}
-          </p>
-          <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-            <button type="button" onClick={onImportFiles} class="tp-btn-primary px-4 py-2 text-xs">
-              <Upload size={14} strokeWidth={2.1} />
-              <span>{dict.nav.importFiles}</span>
-            </button>
-            <button type="button" onClick={onImportFolder} class="tp-btn px-4 py-2 text-xs">
-              <FolderPlus size={14} strokeWidth={2} />
-              <span>{dict.nav.importFolder}</span>
-            </button>
+        <div class="py-12 px-4 flex justify-center">
+          <div class="relative max-w-md w-full pt-8">
+            {/* Fanned decorative paper-cut sleeves behind main empty card */}
+            <div
+              class="hidden sm:block absolute top-2 left-8 w-24 h-24 rounded-lg border border-[var(--tp-border)] bg-[#2B4C7E] -rotate-12 shadow-sm pointer-events-none"
+              aria-hidden="true"
+            />
+            <div
+              class="hidden sm:block absolute top-0 right-10 w-24 h-24 rounded-lg border border-[var(--tp-border)] bg-[#D99B38] rotate-12 shadow-sm pointer-events-none"
+              aria-hidden="true"
+            />
+            <div
+              class="hidden sm:block absolute top-4 left-1/2 -translate-x-1/2 w-24 h-24 rounded-lg border border-[var(--tp-border)] bg-[#C94A2A] rotate-3 shadow-sm pointer-events-none"
+              aria-hidden="true"
+            />
+
+            <div class="tp-cutout tp-tilt-xs relative px-6 py-10 text-center">
+              <span class="tp-tape-strip absolute -top-2 left-1/2 -translate-x-1/2 w-20 h-4 -rotate-1" />
+              <span class="tp-stamp">TAPETOMY · ARCHIVE</span>
+              <h3 class="tp-display mt-3 text-xl font-bold">{dict.library.emptyTitle}</h3>
+              <p class="mt-2 text-sm text-[var(--tp-ink-muted)] leading-relaxed">
+                {dict.library.emptyBody}
+              </p>
+              <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onImportFiles}
+                  class="tp-btn-primary px-4 py-2 text-xs"
+                >
+                  <Upload size={14} strokeWidth={2.1} />
+                  <span>{dict.nav.importFiles}</span>
+                </button>
+                <button type="button" onClick={onImportFolder} class="tp-btn px-4 py-2 text-xs">
+                  <FolderPlus size={14} strokeWidth={2} />
+                  <span>{dict.nav.importFolder}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       ) : sorted.length === 0 ? (
-        <div class="py-14 text-center text-sm text-[var(--tp-ink-muted)]">
+        <div class="tp-cutout py-14 text-center text-sm text-[var(--tp-ink-muted)]">
           {activePlaylist ? dict.library.emptyPlaylist : dict.library.noResults}
         </div>
+      ) : viewMode === 'grid' ? (
+        /* Crate Collage Grid View */
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5 pt-1">
+          {sorted.map((tr, idx) => {
+            const isActive = tr.id === activeId;
+            const bmCount = bookmarksByTrack[tr.id]?.length ?? 0;
+            const progressPct =
+              tr.durationSec > 0
+                ? Math.min(100, Math.round((tr.playbackPosition / tr.durationSec) * 100))
+                : 0;
+            const catNum = String(idx + 1).padStart(2, '0');
+
+            return (
+              <article
+                key={tr.id}
+                class={`tp-cutout tp-cutout-interactive relative p-2.5 flex flex-col ${
+                  TILT_PATTERN[idx % TILT_PATTERN.length]
+                } ${isActive ? 'ring-1 ring-[var(--tp-accent)] border-[var(--tp-accent)]' : ''}`}
+              >
+                {idx % 5 === 0 && (
+                  <span class="tp-tape-strip absolute -top-2 right-5 w-11 h-3.5 rotate-3 z-10" />
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => playTrackFromList(tr.id, listIds)}
+                  class="group text-left bg-transparent border-0 p-0 cursor-pointer text-inherit w-full"
+                >
+                  <div class="relative">
+                    <CoverArt title={tr.title} artworkDataUrl={tr.artworkDataUrl} size="full" />
+
+                    {/* Mono Catalog Sticker */}
+                    <span class="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-[var(--tp-surface)]/90 border border-[var(--tp-border)] tp-mono text-[10px] font-medium text-[var(--tp-ink)]">
+                      #{catNum}
+                    </span>
+
+                    {/* Active / Hover Play Pill */}
+                    <span
+                      class={`absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-all ${
+                        isActive
+                          ? 'bg-[var(--tp-accent)] text-[var(--tp-accent-ink)] opacity-100'
+                          : 'bg-[var(--tp-surface)] text-[var(--tp-ink)] border border-[var(--tp-border)] opacity-0 group-hover:opacity-100'
+                      }`}
+                    >
+                      {isActive && isPlaying ? (
+                        <Pause size={13} fill="currentColor" />
+                      ) : (
+                        <Play size={13} fill="currentColor" class="ml-0.5" />
+                      )}
+                    </span>
+
+                    {progressPct > 0 && !tr.completed && (
+                      <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/20 rounded-b-md overflow-hidden">
+                        <div
+                          class="h-full bg-[var(--tp-accent)]"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div class="mt-2.5 mb-2 px-0.5">
+                    <p
+                      class={`tp-display text-sm font-bold truncate ${
+                        isActive ? 'text-[var(--tp-accent)]' : ''
+                      }`}
+                    >
+                      {tr.title}
+                    </p>
+                    <p class="text-xs text-[var(--tp-ink-muted)] truncate mt-0.5">
+                      {tr.artist || dict.library.unknownArtist}
+                    </p>
+                  </div>
+                </button>
+
+                <div class="mt-auto pt-2 px-0.5 flex items-center justify-between gap-1 border-t border-dashed border-[var(--tp-border)]/75">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="tp-mono text-[10px] text-[var(--tp-ink-muted)]">
+                      {formatDuration(tr.durationSec)}
+                    </span>
+                    {bmCount > 0 && (
+                      <span class="tp-mono text-[10px] px-1 rounded bg-[var(--tp-accent-soft)] text-[var(--tp-accent)]">
+                        {bmCount}★
+                      </span>
+                    )}
+                    {tr.completed && (
+                      <Check size={11} strokeWidth={2.5} class="text-[var(--tp-accent)]" />
+                    )}
+                  </div>
+
+                  <div class="flex items-center shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void toggleFavoriteAction(tr.id)}
+                      aria-label={dict.library.favorite}
+                      class={`tp-icon-btn w-7 h-7 ${
+                        tr.favorite ? 'text-[var(--tp-accent)]' : 'text-[var(--tp-ink-muted)]'
+                      }`}
+                    >
+                      <Heart
+                        size={13}
+                        strokeWidth={2}
+                        fill={tr.favorite ? 'currentColor' : 'none'}
+                      />
+                    </button>
+                    <TrackActionsMenu
+                      track={tr}
+                      playlists={playlists}
+                      activePlaylist={activePlaylist}
+                    />
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       ) : (
-        <div class="divide-y divide-[var(--tp-border)] border border-[var(--tp-border)] rounded-xl bg-[var(--tp-surface)]">
-          {sorted.map((tr) => {
+        /* Archival Ledger List View */
+        <div class="tp-cutout divide-y divide-dashed divide-[var(--tp-border)] overflow-hidden">
+          {sorted.map((tr, idx) => {
             const isActive = tr.id === activeId;
             const bmCount = bookmarksByTrack[tr.id]?.length ?? 0;
             const progressPct =
@@ -448,16 +859,21 @@ export function LibraryView({
                 ? Math.min(100, Math.round((tr.playbackPosition / tr.durationSec) * 100))
                 : 0;
             const techMeta = [tr.codec, formatBitrateKbps(tr.bitrate)].filter(Boolean).join(' · ');
+            const rowNum = String(idx + 1).padStart(2, '0');
 
             return (
               <div
                 key={tr.id}
-                class={`flex items-center gap-3 px-3.5 py-2.5 transition-colors ${
+                class={`flex items-center gap-3 px-3.5 py-2.5 transition-colors border-l-3 ${
                   isActive
-                    ? 'bg-[var(--tp-accent-soft)]/45'
-                    : 'hover:bg-[var(--tp-surface-muted)]/60'
+                    ? 'bg-[var(--tp-accent-soft)]/50 border-l-[var(--tp-accent)]'
+                    : 'border-l-transparent hover:bg-[var(--tp-surface-muted)]/55'
                 }`}
               >
+                <span class="hidden sm:inline-block tp-mono text-[11px] text-[var(--tp-ink-muted)] w-6 shrink-0">
+                  {rowNum}
+                </span>
+
                 <button
                   type="button"
                   onClick={() => playTrackFromList(tr.id, listIds)}
@@ -466,7 +882,7 @@ export function LibraryView({
                   <div class="relative shrink-0">
                     <CoverArt title={tr.title} artworkDataUrl={tr.artworkDataUrl} size="sm" />
                     {isActive && isPlaying && (
-                      <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[var(--tp-accent)] text-white flex items-center justify-center">
+                      <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[var(--tp-accent)] text-[var(--tp-accent-ink)] flex items-center justify-center">
                         <Play size={8} fill="currentColor" class="ml-0.5" />
                       </span>
                     )}
@@ -475,14 +891,14 @@ export function LibraryView({
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
                       <p
-                        class={`text-sm font-medium truncate ${
-                          isActive ? 'text-[var(--tp-accent)] font-semibold' : ''
+                        class={`tp-display text-sm font-semibold truncate ${
+                          isActive ? 'text-[var(--tp-accent)] font-bold' : ''
                         }`}
                       >
                         {tr.title}
                       </p>
                       {tr.completed && (
-                        <span class="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--tp-surface-muted)] text-[10px] font-medium text-[var(--tp-ink-muted)] shrink-0">
+                        <span class="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--tp-surface-muted)] tp-mono text-[10px] font-medium text-[var(--tp-ink-muted)] shrink-0">
                           <Check size={10} strokeWidth={2.5} />
                           {dict.library.doneBadge}
                         </span>
@@ -500,14 +916,14 @@ export function LibraryView({
                       {techMeta && (
                         <>
                           <span class="hidden lg:inline">·</span>
-                          <span class="hidden lg:inline tp-tabular text-[11px]">{techMeta}</span>
+                          <span class="hidden lg:inline tp-mono text-[11px]">{techMeta}</span>
                         </>
                       )}
                       {bmCount > 0 && (
                         <>
                           <span>·</span>
-                          <span class="tp-tabular text-[11px] text-[var(--tp-accent)]">
-                            {bmCount}
+                          <span class="tp-mono text-[11px] text-[var(--tp-accent)]">
+                            {bmCount}★
                           </span>
                         </>
                       )}
@@ -524,7 +940,7 @@ export function LibraryView({
                   </div>
                 </button>
 
-                <span class="hidden sm:inline tp-tabular text-xs text-[var(--tp-ink-muted)] shrink-0 mr-1">
+                <span class="hidden sm:inline tp-mono text-xs text-[var(--tp-ink-muted)] shrink-0 mr-1">
                   {formatDuration(tr.durationSec)}
                 </span>
 
@@ -543,97 +959,11 @@ export function LibraryView({
                   />
                 </button>
 
-                {/* Track Actions Popover */}
-                <PopoverRoot>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="Track options"
-                      class="tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)] shrink-0"
-                    >
-                      <MoreHorizontal size={16} strokeWidth={2} />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverPortal>
-                    <PopoverContent
-                      align="end"
-                      sideOffset={6}
-                      className="z-50 w-52 rounded-xl border border-[var(--tp-border)] bg-[var(--tp-surface)] p-1.5 shadow-lg text-xs"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => playNextInQueue(tr.id)}
-                        class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer"
-                      >
-                        <ListPlus size={14} strokeWidth={1.9} />
-                        <span>{dict.library.playNext}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => addToQueue(tr.id)}
-                        class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer"
-                      >
-                        <ListMusic size={14} strokeWidth={1.9} />
-                        <span>{dict.library.addToQueue}</span>
-                      </button>
-
-                      {playlists.length > 0 && (
-                        <div class="my-1 pt-1 border-t border-[var(--tp-border)]">
-                          <p class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--tp-ink-muted)]">
-                            {dict.library.addToPlaylist}
-                          </p>
-                          {playlists.map((pl) => {
-                            const inPl = pl.trackIds.includes(tr.id);
-                            return (
-                              <button
-                                key={pl.id}
-                                type="button"
-                                onClick={() =>
-                                  void (inPl
-                                    ? removeTrackFromPlaylistAction(pl.id, tr.id)
-                                    : addTrackToPlaylistAction(pl.id, tr.id))
-                                }
-                                class="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer"
-                              >
-                                <span class="truncate">{pl.name}</span>
-                                {inPl && (
-                                  <Check
-                                    size={13}
-                                    strokeWidth={2.2}
-                                    class="text-[var(--tp-accent)] shrink-0"
-                                  />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {activePlaylist && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void removeTrackFromPlaylistAction(activePlaylist.id, tr.id)
-                          }
-                          class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer border-t border-[var(--tp-border)] mt-1"
-                        >
-                          <Trash2 size={14} strokeWidth={1.9} />
-                          <span>{dict.app.delete}</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => requestRemoveTrack(tr.id)}
-                        class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left bg-transparent border-0 text-[var(--tp-danger)] hover:bg-[var(--tp-danger-soft)] cursor-pointer mt-0.5"
-                      >
-                        <Trash2 size={14} strokeWidth={1.9} />
-                        <span>{dict.library.removeTrack}</span>
-                      </button>
-                    </PopoverContent>
-                  </PopoverPortal>
-                </PopoverRoot>
+                <TrackActionsMenu
+                  track={tr}
+                  playlists={playlists}
+                  activePlaylist={activePlaylist}
+                />
               </div>
             );
           })}
