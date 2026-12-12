@@ -1,21 +1,49 @@
-import { Download, Upload } from 'lucide-preact';
-import { useRef } from 'preact/hooks';
+import { Download, RotateCcw, Upload } from 'lucide-preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { interpolate, localeSignal, t } from '../i18n';
 import {
   exportJsonBackupAction,
   importJsonBackupAction,
   preferencesSignal,
+  resetHotkeysAction,
   setDefaultSpeedAction,
+  setHotkeyAction,
   setLocalePreference,
   setThemePreference,
   settingsOpenSignal,
   showToast,
 } from '../state/store';
-import type { ThemeMode } from '../types/domain';
+import type { HotkeyAction, ThemeMode } from '../types/domain';
 import { formatSpeed } from '../utils/formatters';
 import { Dialog } from './ui/Dialog';
 
-const DEFAULT_SPEEDS = [1, 1.25, 1.5, 2] as const;
+const DEFAULT_SPEEDS = [0.5, 1, 1.25, 1.5, 2] as const;
+
+const HOTKEY_ACTIONS: HotkeyAction[] = [
+  'playPause',
+  'stop',
+  'skipBack',
+  'skipForward',
+  'speedDown',
+  'speedUp',
+  'mute',
+  'fullscreen',
+  'pip',
+  'snapshot',
+  'bookmark',
+  'repeat',
+  'shuffle',
+];
+
+function formatKeyBadge(code: string): string {
+  return code
+    .replace(/^Key/, '')
+    .replace(/^Digit/, '')
+    .replace('ArrowLeft', '←')
+    .replace('ArrowRight', '→')
+    .replace('BracketLeft', '[')
+    .replace('BracketRight', ']');
+}
 
 export function SettingsModal() {
   const isOpen = settingsOpenSignal.value;
@@ -23,6 +51,24 @@ export function SettingsModal() {
   const prefs = preferencesSignal.value;
   const activeLocale = localeSignal.value;
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [capturingAction, setCapturingAction] = useState<HotkeyAction | null>(null);
+
+  useEffect(() => {
+    if (!capturingAction) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.code === 'Escape') {
+        setCapturingAction(null);
+        return;
+      }
+      void setHotkeyAction(capturingAction, event.code).then(() => {
+        setCapturingAction(null);
+      });
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [capturingAction]);
 
   const handleImportFile = async (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
@@ -56,6 +102,7 @@ export function SettingsModal() {
       open={isOpen}
       onOpenChange={(open) => {
         settingsOpenSignal.value = open;
+        if (!open) setCapturingAction(null);
       }}
       title={dict.settings.title}
       closeLabel={dict.app.close}
@@ -111,7 +158,7 @@ export function SettingsModal() {
           <p class="tp-mono text-[11px] uppercase tracking-wider font-semibold text-[var(--tp-ink-muted)] mb-2">
             {dict.settings.defaultSpeedLabel}
           </p>
-          <div class="grid grid-cols-4 gap-2">
+          <div class="grid grid-cols-5 gap-1.5">
             {DEFAULT_SPEEDS.map((spd) => (
               <button
                 key={spd}
@@ -123,6 +170,44 @@ export function SettingsModal() {
                 {formatSpeed(spd)}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Customizable Keyboard Shortcuts */}
+        <div class="pt-4 border-t border-[var(--tp-border)] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="tp-mono text-[11px] uppercase tracking-wider font-semibold text-[var(--tp-ink-muted)]">
+              {dict.settings.hotkeysTitle}
+            </p>
+            <button
+              type="button"
+              onClick={() => void resetHotkeysAction()}
+              class="tp-btn px-2 py-1 text-[11px]"
+            >
+              <RotateCcw size={11} />
+              <span>{dict.settings.hotkeysReset}</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+            {HOTKEY_ACTIONS.map((action) => {
+              const isCapturing = capturingAction === action;
+              return (
+                <div
+                  key={action}
+                  class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--tp-border)] bg-[var(--tp-surface-muted)]/45 text-xs"
+                >
+                  <span class="truncate">{dict.hotkeys[action]}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCapturingAction(isCapturing ? null : action)}
+                    data-active={isCapturing ? 'true' : 'false'}
+                    class="tp-btn px-2 py-0.5 text-[11px] tp-mono shrink-0"
+                  >
+                    {isCapturing ? dict.settings.hotkeysPress : formatKeyBadge(prefs.hotkeys[action])}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -159,16 +244,10 @@ export function SettingsModal() {
           </div>
         </div>
 
-        {/* Shortcuts & About */}
-        <div class="pt-4 border-t border-[var(--tp-border)] space-y-2 text-xs text-[var(--tp-ink-muted)]">
-          <div>
-            <p class="font-semibold text-[var(--tp-ink)]">{dict.settings.shortcutsTitle}</p>
-            <p class="tp-tabular text-[11px] mt-0.5">{dict.settings.shortcutsDesc}</p>
-          </div>
-          <div>
-            <p class="font-semibold text-[var(--tp-ink)]">{dict.settings.aboutTitle}</p>
-            <p class="text-[11px] mt-0.5">{dict.settings.aboutBody}</p>
-          </div>
+        {/* About */}
+        <div class="pt-4 border-t border-[var(--tp-border)] text-xs text-[var(--tp-ink-muted)]">
+          <p class="font-semibold text-[var(--tp-ink)]">{dict.settings.aboutTitle}</p>
+          <p class="text-[11px] mt-0.5">{dict.settings.aboutBody}</p>
         </div>
       </div>
     </Dialog>

@@ -5,21 +5,70 @@ import type {
   BookmarkItem,
   EqGains,
   EqPresetId,
+  HotkeyMap,
   LocaleCode,
+  MediaChapter,
+  MediaKind,
+  MediaSourceType,
   Playlist,
   RepeatMode,
+  SubtitleStyle,
   ThemeMode,
   TrimSilenceMode,
   UserPreferences,
+  VideoAdjustments,
 } from '../types/domain';
+
+export const MAX_PERSISTED_AUDIO_BLOB_BYTES = 32 * 1024 * 1024;
 
 export const EQ_PRESETS: Record<Exclude<EqPresetId, 'custom'>, EqGains> = {
   normal: [0, 0, 0, 0, 0],
+  rock: [4.5, 2.5, -1.5, 2.5, 4.5],
+  pop: [-1.5, 2, 4, 2, -1],
+  jazz: [3, 1.5, -1, 2.5, 3.5],
+  bass: [6.5, 4, 0, 0, 1],
+  vocal: [-2, 1.5, 4.5, 3, 1],
   podcast: [-2, 1, 4, 3, 1],
-  bass: [6, 3, 0, 0, 1],
-  vocal: [-1, 2, 4, 2, 1],
-  acoustic: [2, 1, 1, 2, 2],
   night: [2, 1, 0, -2, -4],
+};
+
+export const DEFAULT_VIDEO_ADJUSTMENTS: VideoAdjustments = {
+  brightness: 1,
+  contrast: 1,
+  saturation: 1,
+  gamma: 1,
+  hue: 0,
+  rotateDeg: 0,
+  flipH: false,
+  flipV: false,
+  aspectRatio: 'fit',
+  deinterlace: false,
+  hwAccelHint: true,
+};
+
+export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
+  enabled: true,
+  fontSizePx: 18,
+  color: '#FAF6EE',
+  bgOpacity: 0.72,
+  bottomOffsetPct: 8,
+  delayMs: 0,
+};
+
+export const DEFAULT_HOTKEYS: HotkeyMap = {
+  playPause: 'Space',
+  stop: 'KeyX',
+  skipBack: 'ArrowLeft',
+  skipForward: 'ArrowRight',
+  speedDown: 'BracketLeft',
+  speedUp: 'BracketRight',
+  mute: 'KeyM',
+  fullscreen: 'KeyF',
+  pip: 'KeyP',
+  snapshot: 'KeyC',
+  bookmark: 'KeyB',
+  repeat: 'KeyR',
+  shuffle: 'KeyS',
 };
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -28,14 +77,18 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   shuffle: false,
   repeatMode: 'off',
   smartRewindSec: 2,
-  skipBackSec: 15,
-  skipForwardSec: 30,
+  skipBackSec: 10,
+  skipForwardSec: 10,
   trimSilence: 'off',
   voiceBoost: false,
   eqPreset: 'normal',
   eqGains: [0, 0, 0, 0, 0],
   volume: 1,
+  audioDelayMs: 0,
   defaultSpeed: 1,
+  subtitleStyle: { ...DEFAULT_SUBTITLE_STYLE },
+  videoAdjustments: { ...DEFAULT_VIDEO_ADJUSTMENTS },
+  hotkeys: { ...DEFAULT_HOTKEYS },
 };
 
 function generateId(prefix = 'id'): string {
@@ -46,14 +99,14 @@ function generateId(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
 }
 
-function clampSpeed(value: unknown, fallback = 1): number {
+export function clampSpeed(value: unknown, fallback = 1): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  return Math.max(0.5, Math.min(3, Math.round(value * 20) / 20));
+  return Math.max(0.25, Math.min(4, Math.round(value * 20) / 20));
 }
 
-function clampVolume(value: unknown, fallback = 1): number {
+export function clampVolume(value: unknown, fallback = 1): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  return Math.max(0, Math.min(1, value));
+  return Math.max(0, Math.min(2, Math.round(value * 100) / 100));
 }
 
 function clampSkipSec(value: unknown, fallback: number): number {
@@ -64,6 +117,11 @@ function clampSkipSec(value: unknown, fallback: number): number {
 function clampRewindSec(value: unknown, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.max(0, Math.min(15, Math.round(value)));
+}
+
+function clampAudioDelayMs(value: unknown, fallback = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(2000, Math.round(value)));
 }
 
 function isValidTheme(value: unknown): value is ThemeMode {
@@ -85,10 +143,12 @@ function isValidTrimSilence(value: unknown): value is TrimSilenceMode {
 function isValidEqPreset(value: unknown): value is EqPresetId {
   return (
     value === 'normal' ||
-    value === 'podcast' ||
+    value === 'rock' ||
+    value === 'pop' ||
+    value === 'jazz' ||
     value === 'bass' ||
     value === 'vocal' ||
-    value === 'acoustic' ||
+    value === 'podcast' ||
     value === 'night' ||
     value === 'custom'
   );
@@ -102,6 +162,89 @@ function sanitizeEqGains(value: unknown, fallback: EqGains): EqGains {
   }) as EqGains;
 }
 
+function sanitizeVideoAdjustments(raw: unknown): VideoAdjustments {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_VIDEO_ADJUSTMENTS };
+  const obj = raw as Partial<VideoAdjustments>;
+  const clampRange = (val: unknown, min: number, max: number, fb: number) =>
+    typeof val === 'number' && Number.isFinite(val) ? Math.max(min, Math.min(max, val)) : fb;
+  const rot = obj.rotateDeg;
+  const rotateDeg = rot === 90 || rot === 180 || rot === 270 ? rot : 0;
+  const ar = obj.aspectRatio;
+  const aspectRatio =
+    ar === '16:9' || ar === '4:3' || ar === '21:9' || ar === 'fill' || ar === 'zoom' ? ar : 'fit';
+  return {
+    brightness: clampRange(obj.brightness, 0.5, 1.8, 1),
+    contrast: clampRange(obj.contrast, 0.5, 1.8, 1),
+    saturation: clampRange(obj.saturation, 0, 2, 1),
+    gamma: clampRange(obj.gamma, 0.5, 2, 1),
+    hue: clampRange(obj.hue, -180, 180, 0),
+    rotateDeg,
+    flipH: Boolean(obj.flipH),
+    flipV: Boolean(obj.flipV),
+    aspectRatio,
+    deinterlace: Boolean(obj.deinterlace),
+    hwAccelHint: obj.hwAccelHint !== false,
+  };
+}
+
+function sanitizeSubtitleStyle(raw: unknown): SubtitleStyle {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SUBTITLE_STYLE };
+  const obj = raw as Partial<SubtitleStyle>;
+  return {
+    enabled: obj.enabled !== false,
+    fontSizePx:
+      typeof obj.fontSizePx === 'number' && Number.isFinite(obj.fontSizePx)
+        ? Math.max(12, Math.min(36, Math.round(obj.fontSizePx)))
+        : DEFAULT_SUBTITLE_STYLE.fontSizePx,
+    color: typeof obj.color === 'string' && obj.color.trim() ? obj.color : DEFAULT_SUBTITLE_STYLE.color,
+    bgOpacity:
+      typeof obj.bgOpacity === 'number' && Number.isFinite(obj.bgOpacity)
+        ? Math.max(0, Math.min(1, obj.bgOpacity))
+        : DEFAULT_SUBTITLE_STYLE.bgOpacity,
+    bottomOffsetPct:
+      typeof obj.bottomOffsetPct === 'number' && Number.isFinite(obj.bottomOffsetPct)
+        ? Math.max(2, Math.min(35, Math.round(obj.bottomOffsetPct)))
+        : DEFAULT_SUBTITLE_STYLE.bottomOffsetPct,
+    delayMs:
+      typeof obj.delayMs === 'number' && Number.isFinite(obj.delayMs)
+        ? Math.max(-5000, Math.min(5000, Math.round(obj.delayMs)))
+        : 0,
+  };
+}
+
+function sanitizeHotkeys(raw: unknown): HotkeyMap {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_HOTKEYS };
+  const obj = raw as Partial<HotkeyMap>;
+  const out: HotkeyMap = { ...DEFAULT_HOTKEYS };
+  for (const key of Object.keys(DEFAULT_HOTKEYS) as Array<keyof HotkeyMap>) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim()) {
+      out[key] = val.trim();
+    }
+  }
+  return out;
+}
+
+function normalizeTrackRecord(raw: AudioTrack): AudioTrack {
+  const mime = raw.mimeType || 'audio/mpeg';
+  const inferredKind: MediaKind =
+    raw.mediaKind === 'video' || mime.startsWith('video/') ? 'video' : 'audio';
+  return {
+    ...raw,
+    genre: typeof raw.genre === 'string' ? raw.genre : '',
+    year: typeof raw.year === 'number' && Number.isFinite(raw.year) ? raw.year : null,
+    folderPath: typeof raw.folderPath === 'string' ? raw.folderPath : '',
+    mediaKind: inferredKind,
+    sourceType: raw.sourceType === 'stream' ? 'stream' : 'file',
+    streamUrl: raw.streamUrl ?? null,
+    chapters: Array.isArray(raw.chapters) ? raw.chapters : [],
+    subtitleContent: raw.subtitleContent ?? null,
+    subtitleLabel: raw.subtitleLabel ?? null,
+    blob: raw.blob ?? null,
+    fileHandle: raw.fileHandle ?? null,
+  };
+}
+
 function sortBookmarks(items: BookmarkItem[]): BookmarkItem[] {
   return [...items].sort((a, b) => {
     if (a.timestampSec !== b.timestampSec) return a.timestampSec - b.timestampSec;
@@ -112,13 +255,13 @@ function sortBookmarks(items: BookmarkItem[]): BookmarkItem[] {
 export async function getAllTracks(): Promise<AudioTrack[]> {
   const db = await getDb();
   const rows = await db.getAll('tracks');
-  return [...rows].sort((a, b) => b.addedAt - a.addedAt);
+  return rows.map(normalizeTrackRecord).sort((a, b) => b.addedAt - a.addedAt);
 }
 
 export async function getTrack(id: string): Promise<AudioTrack | null> {
   const db = await getDb();
   const track = await db.get('tracks', id);
-  return track ?? null;
+  return track ? normalizeTrackRecord(track) : null;
 }
 
 export interface AddTrackInput {
@@ -126,10 +269,21 @@ export interface AddTrackInput {
   title: string;
   artist?: string;
   album?: string;
+  genre?: string;
+  year?: number | null;
+  folderPath?: string;
+  mediaKind?: MediaKind;
+  sourceType?: MediaSourceType;
+  streamUrl?: string | null;
   durationSec: number;
   fileSize: number;
   mimeType: string;
   codec?: string;
+  videoCodec?: string;
+  audioCodec?: string;
+  videoWidth?: number;
+  videoHeight?: number;
+  fps?: number;
   bitrate?: number;
   sampleRate?: number;
   addedAt?: number;
@@ -141,20 +295,53 @@ export interface AddTrackInput {
   peaks: number[];
   artworkDataUrl?: string | null;
   lyricsLrc?: string | null;
-  blob: Blob;
+  subtitleContent?: string | null;
+  subtitleLabel?: string | null;
+  chapters?: MediaChapter[];
+  fileHandle?: FileSystemFileHandle | null;
+  blob?: Blob | null;
 }
 
 export async function addTrack(input: AddTrackInput): Promise<AudioTrack> {
   const db = await getDb();
+  const mime = input.mimeType || input.blob?.type || 'audio/mpeg';
+  const mediaKind: MediaKind =
+    input.mediaKind ?? (mime.startsWith('video/') ? 'video' : 'audio');
+  const fileSize = Math.max(
+    0,
+    Number.isFinite(input.fileSize) ? input.fileSize : (input.blob?.size ?? 0),
+  );
+
+  // Optimization #3: never persist large blobs or video blobs in IndexedDB (prevents Android OOM).
+  const shouldPersistBlob =
+    input.sourceType !== 'stream' &&
+    mediaKind === 'audio' &&
+    Boolean(input.blob) &&
+    fileSize <= MAX_PERSISTED_AUDIO_BLOB_BYTES;
+
   const record: AudioTrack = {
     id: input.id || generateId('trk'),
-    title: input.title.trim() || 'Untitled Audio',
+    title: input.title.trim() || 'Untitled Media',
     artist: (input.artist ?? '').trim(),
     album: (input.album ?? '').trim(),
+    genre: (input.genre ?? '').trim(),
+    year:
+      typeof input.year === 'number' && Number.isFinite(input.year) && input.year > 0
+        ? Math.round(input.year)
+        : null,
+    folderPath: (input.folderPath ?? '').trim(),
+    mediaKind,
+    sourceType: input.sourceType ?? 'file',
+    streamUrl: input.streamUrl ?? null,
     durationSec: Math.max(0, Number.isFinite(input.durationSec) ? input.durationSec : 0),
-    fileSize: Math.max(0, Number.isFinite(input.fileSize) ? input.fileSize : input.blob.size),
-    mimeType: input.mimeType || input.blob.type || 'audio/mpeg',
+    fileSize,
+    mimeType: mime,
     codec: (input.codec ?? '').trim(),
+    videoCodec: input.videoCodec?.trim() || undefined,
+    audioCodec: input.audioCodec?.trim() || undefined,
+    videoWidth: input.videoWidth,
+    videoHeight: input.videoHeight,
+    fps: input.fps,
     bitrate: Math.max(0, Math.round(input.bitrate ?? 0)),
     sampleRate: Math.max(0, Math.round(input.sampleRate ?? 0)),
     addedAt: input.addedAt ?? Date.now(),
@@ -169,7 +356,11 @@ export async function addTrack(input: AddTrackInput): Promise<AudioTrack> {
     peaks: Array.isArray(input.peaks) && input.peaks.length > 0 ? [...input.peaks] : [],
     artworkDataUrl: input.artworkDataUrl ?? null,
     lyricsLrc: input.lyricsLrc ?? null,
-    blob: input.blob,
+    subtitleContent: input.subtitleContent ?? null,
+    subtitleLabel: input.subtitleLabel ?? null,
+    chapters: Array.isArray(input.chapters) ? [...input.chapters] : [],
+    fileHandle: input.fileHandle ?? null,
+    blob: shouldPersistBlob ? (input.blob ?? null) : null,
   };
 
   await db.put('tracks', record);
@@ -181,7 +372,21 @@ export async function updateTrack(
   patch: Partial<
     Pick<
       AudioTrack,
+      | 'title'
+      | 'artist'
+      | 'album'
+      | 'genre'
+      | 'year'
+      | 'artworkDataUrl'
       | 'durationSec'
+      | 'videoWidth'
+      | 'videoHeight'
+      | 'fps'
+      | 'codec'
+      | 'videoCodec'
+      | 'audioCodec'
+      | 'bitrate'
+      | 'sampleRate'
       | 'playbackPosition'
       | 'playbackRate'
       | 'lastPlayedAt'
@@ -189,17 +394,21 @@ export async function updateTrack(
       | 'completed'
       | 'peaks'
       | 'lyricsLrc'
+      | 'subtitleContent'
+      | 'subtitleLabel'
+      | 'chapters'
     >
   >,
 ): Promise<AudioTrack | null> {
   const db = await getDb();
   const tx = db.transaction('tracks', 'readwrite');
   const store = tx.objectStore('tracks');
-  const existing = await store.get(id);
-  if (!existing) {
+  const rawExisting = await store.get(id);
+  if (!rawExisting) {
     await tx.done;
     return null;
   }
+  const existing = normalizeTrackRecord(rawExisting);
 
   const nextDuration =
     patch.durationSec !== undefined && Number.isFinite(patch.durationSec) && patch.durationSec > 0
@@ -218,7 +427,22 @@ export async function updateTrack(
 
   const updated: AudioTrack = {
     ...existing,
+    title: patch.title !== undefined ? patch.title.trim() || existing.title : existing.title,
+    artist: patch.artist !== undefined ? patch.artist.trim() : existing.artist,
+    album: patch.album !== undefined ? patch.album.trim() : existing.album,
+    genre: patch.genre !== undefined ? patch.genre.trim() : existing.genre,
+    year: patch.year !== undefined ? patch.year : existing.year,
+    artworkDataUrl:
+      patch.artworkDataUrl !== undefined ? patch.artworkDataUrl : existing.artworkDataUrl,
     durationSec: nextDuration,
+    videoWidth: patch.videoWidth !== undefined ? patch.videoWidth : existing.videoWidth,
+    videoHeight: patch.videoHeight !== undefined ? patch.videoHeight : existing.videoHeight,
+    fps: patch.fps !== undefined ? patch.fps : existing.fps,
+    codec: patch.codec !== undefined ? patch.codec : existing.codec,
+    videoCodec: patch.videoCodec !== undefined ? patch.videoCodec : existing.videoCodec,
+    audioCodec: patch.audioCodec !== undefined ? patch.audioCodec : existing.audioCodec,
+    bitrate: patch.bitrate !== undefined ? patch.bitrate : existing.bitrate,
+    sampleRate: patch.sampleRate !== undefined ? patch.sampleRate : existing.sampleRate,
     playbackPosition: nextPos,
     playbackRate:
       patch.playbackRate !== undefined
@@ -229,6 +453,11 @@ export async function updateTrack(
     completed: patch.completed !== undefined ? patch.completed : existing.completed,
     peaks: patch.peaks && patch.peaks.length > 0 ? [...patch.peaks] : existing.peaks,
     lyricsLrc: patch.lyricsLrc !== undefined ? patch.lyricsLrc : existing.lyricsLrc,
+    subtitleContent:
+      patch.subtitleContent !== undefined ? patch.subtitleContent : existing.subtitleContent,
+    subtitleLabel:
+      patch.subtitleLabel !== undefined ? patch.subtitleLabel : existing.subtitleLabel,
+    chapters: patch.chapters !== undefined ? [...patch.chapters] : existing.chapters,
   };
 
   await store.put(updated);
@@ -355,6 +584,28 @@ export async function removeTrackFromPlaylist(
   return updated;
 }
 
+export async function reorderPlaylistTracks(
+  playlistId: string,
+  orderedTrackIds: string[],
+): Promise<Playlist | null> {
+  const db = await getDb();
+  const tx = db.transaction('playlists', 'readwrite');
+  const store = tx.objectStore('playlists');
+  const existing = await store.get(playlistId);
+  if (!existing) {
+    await tx.done;
+    return null;
+  }
+  const updated: Playlist = {
+    ...existing,
+    trackIds: [...new Set(orderedTrackIds)],
+    updatedAt: Date.now(),
+  };
+  await store.put(updated);
+  await tx.done;
+  return updated;
+}
+
 export async function getBookmarksByTrack(trackId: string): Promise<BookmarkItem[]> {
   const db = await getDb();
   const items = await db.getAllFromIndex('bookmarks', 'trackId', trackId);
@@ -384,7 +635,7 @@ export async function addBookmark(input: AddBookmarkInput): Promise<BookmarkItem
   const bookmark: BookmarkItem = {
     id: input.id || generateId('bm'),
     trackId: input.trackId,
-    trackTitle: input.trackTitle.trim() || 'Untitled Audio',
+    trackTitle: input.trackTitle.trim() || 'Untitled Media',
     timestampSec: Math.max(
       0,
       Math.floor(Number.isFinite(input.timestampSec) ? input.timestampSec : 0),
@@ -439,7 +690,11 @@ export async function getPreferences(): Promise<UserPreferences> {
     eqPreset,
     eqGains,
     volume,
+    audioDelayMs,
     defaultSpeed,
+    subtitleStyle,
+    videoAdjustments,
+    hotkeys,
   ] = await Promise.all([
     store.get('locale'),
     store.get('theme'),
@@ -453,7 +708,11 @@ export async function getPreferences(): Promise<UserPreferences> {
     store.get('eqPreset'),
     store.get('eqGains'),
     store.get('volume'),
+    store.get('audioDelayMs'),
     store.get('defaultSpeed'),
+    store.get('subtitleStyle'),
+    store.get('videoAdjustments'),
+    store.get('hotkeys'),
   ]);
   await tx.done;
 
@@ -470,7 +729,11 @@ export async function getPreferences(): Promise<UserPreferences> {
     eqPreset: isValidEqPreset(eqPreset) ? eqPreset : DEFAULT_PREFERENCES.eqPreset,
     eqGains: sanitizeEqGains(eqGains, DEFAULT_PREFERENCES.eqGains),
     volume: clampVolume(volume, DEFAULT_PREFERENCES.volume),
+    audioDelayMs: clampAudioDelayMs(audioDelayMs, DEFAULT_PREFERENCES.audioDelayMs),
     defaultSpeed: clampSpeed(defaultSpeed, DEFAULT_PREFERENCES.defaultSpeed),
+    subtitleStyle: sanitizeSubtitleStyle(subtitleStyle),
+    videoAdjustments: sanitizeVideoAdjustments(videoAdjustments),
+    hotkeys: sanitizeHotkeys(hotkeys),
   };
 }
 
@@ -624,7 +887,11 @@ export async function importBackupJson(rawJson: string): Promise<{
       : DEFAULT_PREFERENCES.eqPreset,
     eqGains: sanitizeEqGains(rawPrefs.eqGains, DEFAULT_PREFERENCES.eqGains),
     volume: clampVolume(rawPrefs.volume, DEFAULT_PREFERENCES.volume),
+    audioDelayMs: clampAudioDelayMs(rawPrefs.audioDelayMs, DEFAULT_PREFERENCES.audioDelayMs),
     defaultSpeed: clampSpeed(rawPrefs.defaultSpeed, DEFAULT_PREFERENCES.defaultSpeed),
+    subtitleStyle: sanitizeSubtitleStyle(rawPrefs.subtitleStyle),
+    videoAdjustments: sanitizeVideoAdjustments(rawPrefs.videoAdjustments),
+    hotkeys: sanitizeHotkeys(rawPrefs.hotkeys),
   };
 
   const db = await getDb();

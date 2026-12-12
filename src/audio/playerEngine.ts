@@ -1,7 +1,10 @@
+import type Hls from 'hls.js';
 import {
   EQ_BAND_FREQUENCIES,
   type AudioTrack,
   type EqGains,
+  type MediaAudioTrackOption,
+  type MediaTextTrackOption,
   type TrimSilenceMode,
 } from '../types/domain';
 
@@ -13,18 +16,38 @@ export interface PlayerEngineCallbacks {
   onPreviousTrack?: () => void;
   onNextTrack?: () => void;
   onPersistPosition?: (trackId: string, positionSec: number) => void;
+  onTracksChanged?: () => void;
   onError?: (message: string) => void;
 }
 
+interface NativeAudioTrack {
+  id: string;
+  label: string;
+  language: string;
+  enabled: boolean;
+}
+
+interface NativeAudioTrackList extends ArrayLike<NativeAudioTrack> {
+  addEventListener?: (type: string, listener: () => void) => void;
+}
+
 export class PlayerEngine {
-  private audio: HTMLAudioElement;
+  private media: HTMLVideoElement;
   private callbacks: PlayerEngineCallbacks;
   private currentObjectUrl: string | null = null;
+  private currentSourceKind: 'blob' | 'stream' | null = null;
+  private hlsInstance: Hls | null = null;
   private currentTrackId: string | null = null;
   private currentTrackTitle = '';
   private lastPersistAtMs = 0;
   private wakeLock: WakeLockSentinel | null = null;
   private destroyed = false;
+
+  // Live FPS monitor via requestVideoFrameCallback
+  private measuredFps = 0;
+  private fpsFrameCount = 0;
+  private fpsLastCheckMs = 0;
+  private rvfHandle: number | null = null;
 
   // A-B Loop
   private loopA: number | null = null;
@@ -34,22 +57,24 @@ export class PlayerEngine {
   private pausedAtMs: number | null = null;
   private smartRewindSec = 2;
 
-  // Web Audio DSP graph
+  // Web Audio DSP graph (fftSize=128 per Optimization #6)
   private audioCtx: AudioContext | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private compressorNode: DynamicsCompressorNode | null = null;
   private gainNode: GainNode | null = null;
+  private delayNode: DelayNode | null = null;
   private analyserNode: AnalyserNode | null = null;
   private timeDomainSamples: Uint8Array<ArrayBuffer> | null = null;
 
   private eqGains: EqGains = [0, 0, 0, 0, 0];
   private voiceBoostEnabled = false;
-  private masterVolume = 1;
+  private masterVolume = 1; // 0.0 - 2.0 (200% boost)
+  private audioDelayMs = 0; // 0 - 2000 ms
   private fadeMultiplier = 1;
   private basePlaybackRate = 1;
-  private skipBackSec = 15;
-  private skipForwardSec = 30;
+  private skipBackSec = 10;
+  private skipForwardSec = 10;
 
   // Trim Silence state
   private trimSilenceMode: TrimSilenceMode = 'off';
@@ -74,17 +99,18 @@ export class PlayerEngine {
     this.updateMediaSessionPosition();
 
     const now = Date.now();
-    if (this.currentTrackId && !this.audio.paused && now - this.lastPersistAtMs >= 2000) {
+    if (this.currentTrackId && !this.media.paused && now - this.lastPersistAtMs >= 2000) {
       this.lastPersistAtMs = now;
       this.callbacks.onPersistPosition?.(this.currentTrackId, t);
     }
   };
 
   private readonly handleLoadedMetadata = () => {
-    if (Number.isFinite(this.audio.duration) && this.audio.duration > 0) {
-      this.callbacks.onDurationChange?.(this.audio.duration);
+    if (Number.isFinite(this.media.duration) && this.media.duration > 0) {
+      this.callbacks.onDurationChange?.(this.media.duration);
       this.updateMediaSessionPosition();
     }
+    this.callbacks.onTracksChanged?.();
   };
 
   private readonly handlePlay = () => {
@@ -92,28 +118,31 @@ export class PlayerEngine {
     this.setMediaSessionPlaybackState('playing');
     void this.acquireWakeLock();
     this.startTrimSilenceMonitor();
+    this.startFpsProbe();
   };
 
   private readonly handlePause = () => {
     this.stopTrimSilenceMonitor();
+    this.stopFpsProbe();
     this.pausedAtMs = Date.now();
     this.callbacks.onPlayStateChange?.(false);
     this.setMediaSessionPlaybackState('paused');
     void this.releaseWakeLock();
-    if (this.currentTrackId && !this.audio.ended) {
+    if (this.currentTrackId && !this.media.ended) {
       this.persistNow();
     }
   };
 
   private readonly handleEnded = () => {
     this.stopTrimSilenceMonitor();
+    this.stopFpsProbe();
     this.pausedAtMs = null;
     this.callbacks.onPlayStateChange?.(false);
     this.setMediaSessionPlaybackState('none');
     void this.releaseWakeLock();
     const endedId = this.currentTrackId;
     try {
-      this.audio.currentTime = 0;
+      this.media.currentTime = 0;
     } catch {
       // Ignore
     }
@@ -126,16 +155,17 @@ export class PlayerEngine {
 
   private readonly handleError = () => {
     this.stopTrimSilenceMonitor();
+    this.stopFpsProbe();
     this.callbacks.onPlayStateChange?.(false);
     void this.releaseWakeLock();
-    this.callbacks.onError?.('Unable to decode or play this audio file.');
+    this.callbacks.onError?.('Unable to decode or play this media.');
   };
 
   private readonly handleVisibilityChange = () => {
     if (typeof document === 'undefined') return;
     if (document.visibilityState === 'hidden') {
       this.persistNow();
-    } else if (document.visibilityState === 'visible' && !this.audio.paused) {
+    } else if (document.visibilityState === 'visible' && !this.media.paused) {
       void this.acquireWakeLock();
     }
   };
@@ -144,17 +174,26 @@ export class PlayerEngine {
     this.persistNow();
   };
 
-  constructor(callbacks: PlayerEngineCallbacks = {}, audioElement?: HTMLAudioElement) {
+  constructor(callbacks: PlayerEngineCallbacks = {}, mediaElement?: HTMLMediaElement) {
     this.callbacks = callbacks;
-    this.audio = audioElement ?? new Audio();
-    this.audio.preload = 'metadata';
+    if (mediaElement) {
+      this.media = mediaElement as HTMLVideoElement;
+    } else if (typeof document !== 'undefined') {
+      const vid = document.createElement('video');
+      vid.playsInline = true;
+      vid.crossOrigin = 'anonymous';
+      this.media = vid;
+    } else {
+      this.media = new Audio() as unknown as HTMLVideoElement;
+    }
+    this.media.preload = 'metadata';
 
-    this.audio.addEventListener('timeupdate', this.handleTimeUpdate);
-    this.audio.addEventListener('loadedmetadata', this.handleLoadedMetadata);
-    this.audio.addEventListener('play', this.handlePlay);
-    this.audio.addEventListener('pause', this.handlePause);
-    this.audio.addEventListener('ended', this.handleEnded);
-    this.audio.addEventListener('error', this.handleError);
+    this.media.addEventListener('timeupdate', this.handleTimeUpdate);
+    this.media.addEventListener('loadedmetadata', this.handleLoadedMetadata);
+    this.media.addEventListener('play', this.handlePlay);
+    this.media.addEventListener('pause', this.handlePause);
+    this.media.addEventListener('ended', this.handleEnded);
+    this.media.addEventListener('error', this.handleError);
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
@@ -166,8 +205,13 @@ export class PlayerEngine {
     this.registerMediaSessionHandlers();
   }
 
-  getAudioElement(): HTMLAudioElement {
-    return this.audio;
+  getMediaElement(): HTMLVideoElement {
+    return this.media;
+  }
+
+  // Backward-compatible alias for WaveSurfer & tests
+  getAudioElement(): HTMLMediaElement {
+    return this.media;
   }
 
   getActiveTrackId(): string | null {
@@ -179,20 +223,27 @@ export class PlayerEngine {
   }
 
   getCurrentTime(): number {
-    const t = this.audio.currentTime;
+    const t = this.media.currentTime;
     return Number.isFinite(t) && t >= 0 ? t : 0;
   }
 
-  isPlaying(): boolean {
-    return !this.audio.paused && !this.audio.ended;
+  getMeasuredFps(): number {
+    return this.measuredFps;
   }
 
-  loadTrack(track: AudioTrack): void {
+  isPlaying(): boolean {
+    return !this.media.paused && !this.media.ended;
+  }
+
+  loadTrack(track: AudioTrack, resolvedBlob?: Blob | null): void {
     if (this.destroyed) return;
 
     this.persistNow();
     this.stopTrimSilenceMonitor();
-    this.audio.pause();
+    this.stopFpsProbe();
+    this.measuredFps = 0;
+    this.media.pause();
+    this.destroyHls();
     this.revokeCurrentUrl();
     this.loopA = null;
     this.loopB = null;
@@ -202,21 +253,90 @@ export class PlayerEngine {
     this.currentTrackTitle = track.title;
     this.basePlaybackRate = track.playbackRate;
 
-    const objectUrl = URL.createObjectURL(track.blob);
+    if (track.sourceType === 'stream' && track.streamUrl) {
+      this.currentSourceKind = 'stream';
+      const url = track.streamUrl;
+      const isHls = /\.m3u8(\?|$)/i.test(url) || track.mimeType.includes('mpegurl');
+      if (isHls) {
+        void this.attachHlsStream(url, track);
+      } else {
+        this.media.src = url;
+        this.applyTrackLoadMetadata(track);
+      }
+      return;
+    }
+
+    const playable = resolvedBlob ?? track.blob ?? null;
+    if (!playable) {
+      this.currentSourceKind = null;
+      this.callbacks.onError?.('Media file reference unavailable. Please re-import the file.');
+      return;
+    }
+
+    this.currentSourceKind = 'blob';
+    const objectUrl = URL.createObjectURL(playable);
     this.currentObjectUrl = objectUrl;
-    this.audio.src = objectUrl;
-    this.audio.playbackRate = track.playbackRate;
+    this.media.src = objectUrl;
+    this.applyTrackLoadMetadata(track);
+  }
+
+  private async attachHlsStream(url: string, track: AudioTrack): Promise<void> {
+    try {
+      const mod = await import('hls.js/dist/hls.light.min.js');
+      const HlsCtor = ((mod as unknown as { default?: typeof Hls }).default ??
+        (mod as unknown as typeof Hls));
+      if (this.destroyed || this.currentTrackId !== track.id) return;
+
+      if (HlsCtor && HlsCtor.isSupported()) {
+        const hls = new HlsCtor({
+          enableWorker: true,
+          lowLatencyMode: false,
+        });
+        this.hlsInstance = hls;
+        hls.loadSource(url);
+        hls.attachMedia(this.media);
+        hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+          this.applyTrackLoadMetadata(track);
+          this.callbacks.onTracksChanged?.();
+        });
+        hls.on(HlsCtor.Events.AUDIO_TRACKS_UPDATED, () => {
+          this.callbacks.onTracksChanged?.();
+        });
+        hls.on(HlsCtor.Events.ERROR, (_ev: unknown, data: { fatal?: boolean; details?: string }) => {
+          if (data?.fatal) {
+            this.callbacks.onError?.(`Stream error: ${data.details || 'network failure'}`);
+          }
+        });
+        return;
+      }
+    } catch {
+      // Fallback to native HLS (e.g. Safari/Android native)
+    }
+
+    if (this.media.canPlayType('application/vnd.apple.mpegurl')) {
+      this.media.src = url;
+      this.applyTrackLoadMetadata(track);
+    } else {
+      this.callbacks.onError?.('HLS stream playback is not supported in this browser.');
+    }
+  }
+
+  private applyTrackLoadMetadata(track: AudioTrack): void {
+    this.media.playbackRate = track.playbackRate;
     this.enablePitchPreservation();
 
-    const targetPos = Math.max(
-      0,
-      Math.min(track.playbackPosition, track.durationSec || track.playbackPosition),
-    );
+    const targetPos =
+      track.sourceType === 'stream'
+        ? 0
+        : Math.max(
+            0,
+            Math.min(track.playbackPosition, track.durationSec || track.playbackPosition),
+          );
 
     const applyResume = () => {
       try {
         if (targetPos > 0) {
-          this.audio.currentTime = targetPos;
+          this.media.currentTime = targetPos;
         }
       } catch {
         // Ignore seek before metadata
@@ -226,10 +346,10 @@ export class PlayerEngine {
       this.updateMediaSessionPosition();
     };
 
-    if (this.audio.readyState >= 1) {
+    if (this.media.readyState >= 1) {
       applyResume();
     } else {
-      this.audio.addEventListener('loadedmetadata', applyResume, { once: true });
+      this.media.addEventListener('loadedmetadata', applyResume, { once: true });
       this.callbacks.onTimeUpdate?.(targetPos);
       this.updateMediaSessionMetadata(track);
     }
@@ -238,16 +358,19 @@ export class PlayerEngine {
   unload(): void {
     this.persistNow();
     this.stopTrimSilenceMonitor();
-    this.audio.pause();
+    this.stopFpsProbe();
+    this.media.pause();
+    this.destroyHls();
     this.revokeCurrentUrl();
+    this.currentSourceKind = null;
     this.currentTrackId = null;
     this.currentTrackTitle = '';
     this.loopA = null;
     this.loopB = null;
     this.pausedAtMs = null;
     try {
-      this.audio.removeAttribute('src');
-      this.audio.load();
+      this.media.removeAttribute('src');
+      this.media.load();
     } catch {
       // Ignore in jsdom
     }
@@ -258,7 +381,9 @@ export class PlayerEngine {
   }
 
   async play(nowMs = Date.now()): Promise<boolean> {
-    if (!this.currentObjectUrl || this.destroyed) return false;
+    if ((!this.currentObjectUrl && this.currentSourceKind !== 'stream') || this.destroyed) {
+      return false;
+    }
 
     // Smart Auto-Rewind when resuming after a pause > 10s
     if (
@@ -280,7 +405,7 @@ export class PlayerEngine {
       }
     }
     try {
-      await this.audio.play();
+      await this.media.play();
       return true;
     } catch {
       this.callbacks.onPlayStateChange?.(false);
@@ -289,21 +414,27 @@ export class PlayerEngine {
   }
 
   pause(): void {
-    this.audio.pause();
+    this.media.pause();
+  }
+
+  stop(): void {
+    this.media.pause();
+    this.seek(0);
+    this.setMediaSessionPlaybackState('none');
   }
 
   seek(seconds: number): number {
-    if (!this.currentObjectUrl) return 0;
-    const duration = Number.isFinite(this.audio.duration) ? this.audio.duration : Infinity;
+    if (!this.currentObjectUrl && this.currentSourceKind !== 'stream') return 0;
+    const duration = Number.isFinite(this.media.duration) ? this.media.duration : Infinity;
     const clamped = Math.max(0, Math.min(seconds, duration));
     try {
-      this.audio.currentTime = clamped;
+      this.media.currentTime = clamped;
     } catch {
       // Ignore
     }
     this.callbacks.onTimeUpdate?.(clamped);
     this.updateMediaSessionPosition();
-    if (this.currentTrackId) {
+    if (this.currentTrackId && this.currentSourceKind === 'blob') {
       this.lastPersistAtMs = Date.now();
       this.callbacks.onPersistPosition?.(this.currentTrackId, clamped);
     }
@@ -315,10 +446,10 @@ export class PlayerEngine {
   }
 
   setPlaybackRate(rate: number): void {
-    const safe = Math.max(0.5, Math.min(3, rate));
+    const safe = Math.max(0.25, Math.min(4, rate));
     this.basePlaybackRate = safe;
     if (!this.isTrimBoosting) {
-      this.audio.playbackRate = safe;
+      this.media.playbackRate = safe;
     }
     this.enablePitchPreservation();
     this.updateMediaSessionPosition();
@@ -358,24 +489,20 @@ export class PlayerEngine {
 
   setVoiceBoost(enabled: boolean): void {
     this.voiceBoostEnabled = enabled;
-    if (this.compressorNode) {
-      if (enabled) {
-        this.compressorNode.threshold.value = -24;
-        this.compressorNode.knee.value = 18;
-        this.compressorNode.ratio.value = 4.5;
-        this.compressorNode.attack.value = 0.005;
-        this.compressorNode.release.value = 0.16;
-      } else {
-        this.compressorNode.threshold.value = 0;
-        this.compressorNode.knee.value = 0;
-        this.compressorNode.ratio.value = 1;
-      }
-    }
+    this.applyCompressorState();
   }
 
   setMasterVolume(volume: number): void {
-    this.masterVolume = Math.max(0, Math.min(1, volume));
+    this.masterVolume = Math.max(0, Math.min(2, volume));
     this.applyGain();
+    this.applyCompressorState();
+  }
+
+  setAudioDelayMs(delayMs: number): void {
+    this.audioDelayMs = Math.max(0, Math.min(2000, delayMs));
+    if (this.delayNode && this.audioCtx) {
+      this.delayNode.delayTime.setValueAtTime(this.audioDelayMs / 1000, this.audioCtx.currentTime);
+    }
   }
 
   setFadeMultiplier(multiplier: number): void {
@@ -383,8 +510,153 @@ export class PlayerEngine {
     this.applyGain();
   }
 
+  // Optimization #6: returns false when analyser inactive so Visualizer stops rAF cleanly
+  sampleVisualizerData(frequencyOut: Uint8Array<ArrayBuffer>, timeOut: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyserNode || !this.isPlaying()) return false;
+    this.analyserNode.getByteFrequencyData(frequencyOut);
+    this.analyserNode.getByteTimeDomainData(timeOut);
+    return true;
+  }
+
+  getAnalyserBinCount(): number {
+    return this.analyserNode?.frequencyBinCount ?? 64;
+  }
+
+  getAudioTracks(): MediaAudioTrackOption[] {
+    if (this.hlsInstance && Array.isArray(this.hlsInstance.audioTracks)) {
+      const current = this.hlsInstance.audioTrack;
+      return this.hlsInstance.audioTracks.map((tr, i) => ({
+        id: i,
+        label: tr.name || `Audio ${i + 1}`,
+        language: tr.lang || '',
+        active: i === current,
+      }));
+    }
+
+    const nativeList = (this.media as unknown as { audioTracks?: NativeAudioTrackList }).audioTracks;
+    if (nativeList && nativeList.length > 0) {
+      const result: MediaAudioTrackOption[] = [];
+      for (let i = 0; i < nativeList.length; i++) {
+        const tr = nativeList[i];
+        result.push({
+          id: tr.id || i,
+          label: tr.label || `Track ${i + 1}`,
+          language: tr.language || '',
+          active: tr.enabled,
+        });
+      }
+      return result;
+    }
+    return [];
+  }
+
+  selectAudioTrack(trackId: string | number): void {
+    if (this.hlsInstance && typeof trackId === 'number') {
+      this.hlsInstance.audioTrack = trackId;
+      this.callbacks.onTracksChanged?.();
+      return;
+    }
+    const nativeList = (this.media as unknown as { audioTracks?: NativeAudioTrackList }).audioTracks;
+    if (nativeList) {
+      for (let i = 0; i < nativeList.length; i++) {
+        const tr = nativeList[i];
+        tr.enabled = (tr.id || i) === trackId;
+      }
+      this.callbacks.onTracksChanged?.();
+    }
+  }
+
+  getNativeTextTracks(): MediaTextTrackOption[] {
+    const list = this.media.textTracks;
+    if (!list || list.length === 0) return [];
+    const out: MediaTextTrackOption[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      out.push({
+        id: i,
+        label: t.label || `Subtitle ${i + 1}`,
+        language: t.language || '',
+        active: t.mode === 'showing',
+      });
+    }
+    return out;
+  }
+
+  selectNativeTextTrack(index: number | null): void {
+    const list = this.media.textTracks;
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      list[i].mode = index === i ? 'showing' : 'disabled';
+    }
+    this.callbacks.onTracksChanged?.();
+  }
+
+  async togglePictureInPicture(): Promise<'entered' | 'exited' | 'unsupported'> {
+    if (typeof document === 'undefined') return 'unsupported';
+    try {
+      if (document.pictureInPictureElement === this.media) {
+        await document.exitPictureInPicture();
+        return 'exited';
+      }
+      if (
+        document.pictureInPictureEnabled &&
+        typeof this.media.requestPictureInPicture === 'function' &&
+        this.media.videoWidth > 0
+      ) {
+        await this.media.requestPictureInPicture();
+        return 'entered';
+      }
+    } catch {
+      return 'unsupported';
+    }
+    return 'unsupported';
+  }
+
+  isRemotePlaybackAvailable(): boolean {
+    const remote = (this.media as unknown as { remote?: RemotePlayback }).remote;
+    return Boolean(remote && typeof remote.prompt === 'function');
+  }
+
+  async promptRemotePlayback(): Promise<boolean> {
+    const remote = (this.media as unknown as { remote?: RemotePlayback }).remote;
+    if (!remote || typeof remote.prompt !== 'function') return false;
+    try {
+      await remote.prompt();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  captureSnapshotBlob(): Promise<Blob | null> {
+    return new Promise((resolve) => {
+      if (
+        typeof document === 'undefined' ||
+        this.media.videoWidth <= 0 ||
+        this.media.videoHeight <= 0
+      ) {
+        resolve(null);
+        return;
+      }
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = this.media.videoWidth;
+        canvas.height = this.media.videoHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(this.media, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => resolve(blob), 'image/png');
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
   persistNow(): void {
-    if (!this.currentTrackId || !this.currentObjectUrl) return;
+    if (!this.currentTrackId || this.currentSourceKind !== 'blob') return;
     this.lastPersistAtMs = Date.now();
     this.callbacks.onPersistPosition?.(this.currentTrackId, this.getCurrentTime());
   }
@@ -394,12 +666,12 @@ export class PlayerEngine {
     this.destroyed = true;
     this.unload();
 
-    this.audio.removeEventListener('timeupdate', this.handleTimeUpdate);
-    this.audio.removeEventListener('loadedmetadata', this.handleLoadedMetadata);
-    this.audio.removeEventListener('play', this.handlePlay);
-    this.audio.removeEventListener('pause', this.handlePause);
-    this.audio.removeEventListener('ended', this.handleEnded);
-    this.audio.removeEventListener('error', this.handleError);
+    this.media.removeEventListener('timeupdate', this.handleTimeUpdate);
+    this.media.removeEventListener('loadedmetadata', this.handleLoadedMetadata);
+    this.media.removeEventListener('play', this.handlePlay);
+    this.media.removeEventListener('pause', this.handlePause);
+    this.media.removeEventListener('ended', this.handleEnded);
+    this.media.removeEventListener('error', this.handleError);
 
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
@@ -412,8 +684,15 @@ export class PlayerEngine {
     }
   }
 
+  private destroyHls(): void {
+    if (this.hlsInstance) {
+      this.hlsInstance.destroy();
+      this.hlsInstance = null;
+    }
+  }
+
   private enablePitchPreservation(): void {
-    const el = this.audio as HTMLAudioElement & {
+    const el = this.media as HTMLMediaElement & {
       preservesPitch?: boolean;
       webkitPreservesPitch?: boolean;
     };
@@ -421,14 +700,74 @@ export class PlayerEngine {
     if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = true;
   }
 
+  private applyCompressorState(): void {
+    if (!this.compressorNode) return;
+    if (this.voiceBoostEnabled) {
+      this.compressorNode.threshold.value = -24;
+      this.compressorNode.knee.value = 18;
+      this.compressorNode.ratio.value = 4.5;
+      this.compressorNode.attack.value = 0.005;
+      this.compressorNode.release.value = 0.16;
+    } else if (this.masterVolume > 1.05) {
+      // Soft safety limiter when 100%-200% boost is active
+      this.compressorNode.threshold.value = -6;
+      this.compressorNode.knee.value = 6;
+      this.compressorNode.ratio.value = 12;
+      this.compressorNode.attack.value = 0.003;
+      this.compressorNode.release.value = 0.1;
+    } else {
+      this.compressorNode.threshold.value = 0;
+      this.compressorNode.knee.value = 0;
+      this.compressorNode.ratio.value = 1;
+    }
+  }
+
   private applyGain(): void {
-    const effective = Math.max(0, Math.min(1, this.masterVolume * this.fadeMultiplier));
+    const effective = Math.max(0, Math.min(2, this.masterVolume * this.fadeMultiplier));
     if (this.gainNode) {
       this.gainNode.gain.value = effective;
-      this.audio.volume = 1;
+      this.media.volume = 1;
     } else {
-      this.audio.volume = effective;
+      this.media.volume = Math.min(1, effective);
     }
+  }
+
+  private startFpsProbe(): void {
+    if (this.rvfHandle !== null) return;
+    const vid = this.media as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: (now: number) => void) => number;
+    };
+    if (typeof vid.requestVideoFrameCallback !== 'function' || this.media.videoWidth <= 0) return;
+
+    this.fpsFrameCount = 0;
+    this.fpsLastCheckMs = performance.now();
+
+    const tick = (now: number) => {
+      if (!this.isPlaying() || this.destroyed) {
+        this.rvfHandle = null;
+        return;
+      }
+      this.fpsFrameCount += 1;
+      const elapsed = now - this.fpsLastCheckMs;
+      if (elapsed >= 1000) {
+        this.measuredFps = Math.round((this.fpsFrameCount * 1000) / elapsed);
+        this.fpsFrameCount = 0;
+        this.fpsLastCheckMs = now;
+      }
+      this.rvfHandle = vid.requestVideoFrameCallback!(tick);
+    };
+
+    this.rvfHandle = vid.requestVideoFrameCallback(tick);
+  }
+
+  private stopFpsProbe(): void {
+    const vid = this.media as HTMLVideoElement & {
+      cancelVideoFrameCallback?: (handle: number) => void;
+    };
+    if (this.rvfHandle !== null && typeof vid.cancelVideoFrameCallback === 'function') {
+      vid.cancelVideoFrameCallback(this.rvfHandle);
+    }
+    this.rvfHandle = null;
   }
 
   private startTrimSilenceMonitor(): void {
@@ -455,13 +794,13 @@ export class PlayerEngine {
         } else if (now - this.silenceStartMs >= 450 && !this.isTrimBoosting) {
           this.isTrimBoosting = true;
           const mult = this.trimSilenceMode === 'strong' ? 2.2 : 1.6;
-          this.audio.playbackRate = Math.min(3, this.basePlaybackRate * mult);
+          this.media.playbackRate = Math.min(4, this.basePlaybackRate * mult);
         }
       } else {
         this.silenceStartMs = null;
         if (this.isTrimBoosting) {
           this.isTrimBoosting = false;
-          this.audio.playbackRate = this.basePlaybackRate;
+          this.media.playbackRate = this.basePlaybackRate;
         }
       }
     }, 120);
@@ -475,7 +814,7 @@ export class PlayerEngine {
     this.silenceStartMs = null;
     if (this.isTrimBoosting) {
       this.isTrimBoosting = false;
-      this.audio.playbackRate = this.basePlaybackRate;
+      this.media.playbackRate = this.basePlaybackRate;
     }
   }
 
@@ -488,7 +827,7 @@ export class PlayerEngine {
 
     try {
       const ctx = new AudioCtx();
-      const source = ctx.createMediaElementSource(this.audio);
+      const source = ctx.createMediaElementSource(this.media);
 
       const filters: BiquadFilterNode[] = EQ_BAND_FREQUENCIES.map((freq, idx) => {
         const filter = ctx.createBiquadFilter();
@@ -501,8 +840,12 @@ export class PlayerEngine {
 
       const compressor = ctx.createDynamicsCompressor();
       const gain = ctx.createGain();
+      const delay = ctx.createDelay(2.0);
+      delay.delayTime.value = this.audioDelayMs / 1000;
+
+      // Optimization #6: low fftSize = 128 for minimal Android WebView CPU
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
+      analyser.fftSize = 128;
 
       source.connect(filters[0]);
       for (let i = 0; i < filters.length - 1; i++) {
@@ -510,7 +853,8 @@ export class PlayerEngine {
       }
       filters[filters.length - 1].connect(compressor);
       compressor.connect(gain);
-      gain.connect(analyser);
+      gain.connect(delay);
+      delay.connect(analyser);
       analyser.connect(ctx.destination);
 
       this.audioCtx = ctx;
@@ -518,16 +862,17 @@ export class PlayerEngine {
       this.eqFilters = filters;
       this.compressorNode = compressor;
       this.gainNode = gain;
+      this.delayNode = delay;
       this.analyserNode = analyser;
       this.timeDomainSamples = new Uint8Array(new ArrayBuffer(analyser.fftSize));
 
-      this.setVoiceBoost(this.voiceBoostEnabled);
+      this.applyCompressorState();
       this.applyGain();
       if (this.trimSilenceMode !== 'off' && this.isPlaying()) {
         this.startTrimSilenceMonitor();
       }
     } catch {
-      // Fallback to standard HTMLAudioElement output
+      // Fallback to standard HTMLMediaElement output
     }
   }
 
@@ -600,8 +945,7 @@ export class PlayerEngine {
       }
     });
     trySetHandler('stop', () => {
-      this.pause();
-      this.seek(0);
+      this.stop();
     });
   }
 
@@ -648,13 +992,13 @@ export class PlayerEngine {
     ) {
       return;
     }
-    const duration = this.audio.duration;
+    const duration = this.media.duration;
     if (!Number.isFinite(duration) || duration <= 0) return;
     const position = Math.max(0, Math.min(this.getCurrentTime(), duration));
     try {
       navigator.mediaSession.setPositionState({
         duration,
-        playbackRate: this.audio.playbackRate || 1,
+        playbackRate: this.media.playbackRate || 1,
         position,
       });
     } catch {

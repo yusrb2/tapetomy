@@ -1,60 +1,16 @@
 export interface SleevePalette {
   bg: string;
-  shapeA: string;
-  shapeB: string;
+  primary: string;
+  secondary: string;
   ink: string;
-  accent: string;
 }
 
-const RISO_PALETTES: readonly SleevePalette[] = [
-  // 1. Warm cobalt & ochre paper
-  {
-    bg: '#E8DEC8',
-    shapeA: '#2B4C7E',
-    shapeB: '#D99B38',
-    ink: '#1B1917',
-    accent: '#C94A2A',
-  },
-  // 2. Vermilion & olive cutout
-  {
-    bg: '#ECE3D3',
-    shapeA: '#C94A2A',
-    shapeB: '#5B6B46',
-    ink: '#1B1917',
-    accent: '#D99B38',
-  },
-  // 3. Pine & apricot
-  {
-    bg: '#E3DFD3',
-    shapeA: '#2F5249',
-    shapeB: '#E07A5F',
-    ink: '#1B1917',
-    accent: '#F2CC8F',
-  },
-  // 4. Umber & mustard
-  {
-    bg: '#EFE6D5',
-    shapeA: '#6E473B',
-    shapeB: '#D8A24A',
-    ink: '#1B1917',
-    accent: '#2B4C7E',
-  },
-  // 5. Terracotta & slate-blue
-  {
-    bg: '#E7E0D6',
-    shapeA: '#B85038',
-    shapeB: '#4A6274',
-    ink: '#1B1917',
-    accent: '#E2B45A',
-  },
-  // 6. Espresso & sage
-  {
-    bg: '#EAE4D8',
-    shapeA: '#2D2926',
-    shapeB: '#738C74',
-    ink: '#1B1917',
-    accent: '#C94A2A',
-  },
+const RETRO_PALETTES: readonly SleevePalette[] = [
+  { bg: '#EFE7D8', primary: '#D14D28', secondary: '#2E6F68', ink: '#1D1B18' },
+  { bg: '#E9E2D3', primary: '#2B4C7E', secondary: '#D99B38', ink: '#1D1B18' },
+  { bg: '#ECE4D7', primary: '#2E6F68', secondary: '#D14D28', ink: '#1D1B18' },
+  { bg: '#F1E9DA', primary: '#7C4D3A', secondary: '#D8A24A', ink: '#1D1B18' },
+  { bg: '#E7E0D4', primary: '#3A4A5A', secondary: '#E07A5F', ink: '#1D1B18' },
 ];
 
 function hashSeed(input: string): number {
@@ -67,12 +23,12 @@ function hashSeed(input: string): number {
 }
 
 export function getSleevePalette(seed: string): SleevePalette {
-  const idx = hashSeed(seed || 'tapetomy') % RISO_PALETTES.length;
-  return RISO_PALETTES[idx];
+  const idx = hashSeed(seed || 'tapetomy') % RETRO_PALETTES.length;
+  return RETRO_PALETTES[idx];
 }
 
 export function getPlaylistDotColor(name: string): string {
-  return getSleevePalette(name).shapeA;
+  return getSleevePalette(name).primary;
 }
 
 function getMonogram(title: string): string {
@@ -92,121 +48,87 @@ export function CoverArt({
   title,
   artworkDataUrl,
   size = 'md',
-  variant = 'default',
-  caption,
   className = '',
+  mediaKind = 'audio',
 }: {
   title: string;
   artworkDataUrl: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'full';
-  variant?: 'default' | 'polaroid';
-  caption?: string;
   className?: string;
+  mediaKind?: 'audio' | 'video';
 }) {
   const dims =
     size === 'xs'
       ? 'w-9 h-9 rounded-md'
       : size === 'sm'
-        ? 'w-11 h-11 rounded-md'
+        ? 'w-11 h-11 rounded-lg'
         : size === 'md'
           ? 'w-12 h-12 rounded-lg'
           : size === 'lg'
-            ? 'w-52 h-52 sm:w-56 sm:h-56 md:w-48 md:h-48 rounded-md'
-            : 'w-full aspect-square rounded-md';
+            ? 'w-48 h-48 sm:w-52 sm:h-52 rounded-xl'
+            : 'w-full aspect-square rounded-lg';
 
-  const hash = hashSeed(title || 'tapetomy');
+  if (artworkDataUrl) {
+    return (
+      <div
+        class={`${dims} overflow-hidden border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] shrink-0 ${className}`}
+      >
+        <img src={artworkDataUrl} alt={title} class="w-full h-full object-cover block" />
+      </div>
+    );
+  }
+
   const palette = getSleevePalette(title);
   const monogram = getMonogram(title);
-  const layoutVariant = hash % 3;
+  const variant = hashSeed(title || 'tapetomy') % 2;
 
-  const innerContent = artworkDataUrl ? (
+  return (
     <div
-      class={`${dims} overflow-hidden border border-[var(--tp-border)] bg-[var(--tp-surface-muted)] shrink-0 ${variant === 'default' ? className : ''}`}
-    >
-      <img src={artworkDataUrl} alt={title} class="w-full h-full object-cover block" />
-    </div>
-  ) : (
-    <div
-      class={`${dims} overflow-hidden border border-[var(--tp-border)] shrink-0 select-none relative ${variant === 'default' ? className : ''}`}
+      class={`${dims} overflow-hidden border border-[var(--tp-border)] shrink-0 select-none ${className}`}
       style={{ backgroundColor: palette.bg }}
       aria-hidden="true"
     >
       <svg viewBox="0 0 120 120" class="w-full h-full block" preserveAspectRatio="xMidYMid slice">
         <rect width="120" height="120" fill={palette.bg} />
 
-        {/* Halftone paper dots */}
-        <g fill={palette.ink} opacity="0.14">
-          <circle cx="16" cy="18" r="1.5" />
-          <circle cx="26" cy="18" r="1.5" />
-          <circle cx="36" cy="18" r="1.5" />
-          <circle cx="16" cy="28" r="1.5" />
-          <circle cx="26" cy="28" r="1.5" />
-          <circle cx="36" cy="28" r="1.5" />
-          <circle cx="88" cy="92" r="1.5" />
-          <circle cx="98" cy="92" r="1.5" />
-          <circle cx="88" cy="102" r="1.5" />
-          <circle cx="98" cy="102" r="1.5" />
-        </g>
-
-        {layoutVariant === 0 && (
+        {mediaKind === 'video' ? (
           <>
-            {/* Angled paper cutout block */}
-            <polygon points="-8,52 128,24 128,128 -8,128" fill={palette.shapeA} opacity="0.92" />
-            {/* Quarter-record arc */}
-            <path d="M120 10C75 10 38 47 38 92H120V10Z" fill={palette.shapeB} opacity="0.9" />
-            <circle cx="92" cy="76" r="14" fill={palette.bg} />
-            <circle cx="92" cy="76" r="4.5" fill={palette.ink} />
+            {/* Mid-Century 1950s Cinema Frame */}
+            <rect x="10" y="22" width="100" height="76" rx="8" fill={palette.ink} />
+            <rect x="18" y="30" width="84" height="60" rx="4" fill={palette.secondary} />
+            <circle cx="84" cy="46" r="10" fill={palette.primary} />
+            <path d="M52 46L74 60L52 74V46Z" fill="#FCFBF8" />
+          </>
+        ) : variant === 0 ? (
+          <>
+            {/* Braun Concentric Vinyl Disc */}
+            <circle cx="72" cy="70" r="46" fill={palette.ink} />
+            <circle cx="72" cy="70" r="34" fill="none" stroke="#35312B" strokeWidth="1.5" />
+            <circle cx="72" cy="70" r="22" fill={palette.primary} />
+            <circle cx="72" cy="70" r="6" fill={palette.bg} />
+            <rect x="12" y="14" width="38" height="10" rx="5" fill={palette.secondary} />
+          </>
+        ) : (
+          <>
+            {/* Swiss-Modernist 50s Geometric Split */}
+            <rect x="0" y="64" width="120" height="56" fill={palette.primary} />
+            <circle cx="84" cy="44" r="24" fill={palette.secondary} />
+            <rect x="12" y="16" width="26" height="4" rx="2" fill={palette.ink} opacity="0.55" />
+            <rect x="12" y="25" width="18" height="4" rx="2" fill={palette.ink} opacity="0.35" />
           </>
         )}
 
-        {layoutVariant === 1 && (
-          <>
-            {/* Layered geometric strip + circle cutout */}
-            <rect
-              x="12"
-              y="-10"
-              width="58"
-              height="136"
-              transform="rotate(-8 41 58)"
-              fill={palette.shapeB}
-              opacity="0.92"
-            />
-            <circle cx="84" cy="78" r="44" fill={palette.shapeA} opacity="0.94" />
-            <circle cx="84" cy="78" r="11" fill={palette.bg} />
-            <rect x="16" y="88" width="42" height="10" rx="2" fill={palette.accent} />
-          </>
-        )}
-
-        {layoutVariant === 2 && (
-          <>
-            {/* Diagonal collage slice + disc notch */}
-            <polygon points="0,0 96,0 56,120 0,120" fill={palette.shapeA} opacity="0.92" />
-            <circle cx="88" cy="38" r="30" fill={palette.shapeB} opacity="0.92" />
-            <circle cx="88" cy="38" r="8" fill={palette.bg} />
-            <polygon points="74,98 108,82 108,112" fill={palette.accent} />
-          </>
-        )}
-
-        {/* Thin print registration crosshair */}
-        <g stroke={palette.ink} strokeWidth="0.9" opacity="0.45">
-          <line x1="94" y1="14" x2="106" y2="14" />
-          <line x1="100" y1="8" x2="100" y2="20" />
-          <circle cx="100" cy="14" r="3.5" fill="none" />
-        </g>
-
-        {/* Monogram label on larger sleeves */}
         {(size === 'lg' || size === 'full' || size === 'md') && (
           <g>
-            <rect x="10" y="10" width="34" height="20" rx="3" fill="#FBF8F2" opacity="0.92" />
+            <rect x="10" y="90" width="32" height="18" rx="4" fill="#FCFBF8" opacity="0.94" />
             <text
-              x="27"
-              y="24"
+              x="26"
+              y="103"
               textAnchor="middle"
-              fill="#1B1917"
-              fontSize="11.5"
+              fill="#1D1B18"
+              fontSize="10.5"
               fontWeight="700"
-              fontFamily="'Bricolage Grotesque', 'DM Sans', sans-serif"
-              letterSpacing="-0.4"
+              fontFamily="'IBM Plex Mono', monospace"
             >
               {monogram}
             </text>
@@ -215,19 +137,4 @@ export function CoverArt({
       </svg>
     </div>
   );
-
-  if (variant === 'polaroid') {
-    return (
-      <div class={`tp-polaroid inline-flex flex-col items-stretch ${className}`}>
-        {innerContent}
-        {caption && (
-          <p class="tp-mono text-[10px] text-[var(--tp-ink-muted)] mt-2 px-0.5 truncate text-center max-w-[13rem]">
-            {caption}
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  return innerContent;
 }

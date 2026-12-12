@@ -9,6 +9,11 @@ function makeTrack(id: string, title: string): AudioTrack {
     title,
     artist: 'Artist',
     album: 'Album',
+    genre: 'Podcast',
+    year: 2026,
+    folderPath: '',
+    mediaKind: 'audio',
+    sourceType: 'file',
     durationSec: 120,
     fileSize: 1024,
     mimeType: 'audio/mpeg',
@@ -136,6 +141,15 @@ describe('PlayerEngine lifecycle, A-B loop & Smart Auto-Rewind', () => {
     fakeAudio.currentTime = 20.4;
     fakeAudio.emit('timeupdate');
     expect(fakeAudio.currentTime).toBe(10);
+
+    // Speed clamping (0.25x - 4.0x) and stop() resets position to 0
+    engine.setPlaybackRate(0.1);
+    expect(fakeAudio.playbackRate).toBe(0.25);
+    engine.setPlaybackRate(5);
+    expect(fakeAudio.playbackRate).toBe(4);
+    engine.stop();
+    expect(fakeAudio.currentTime).toBe(0);
+    expect(fakeAudio.paused).toBe(true);
 
     // Ended resets position to 0
     fakeAudio.currentTime = 120;

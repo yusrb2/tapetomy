@@ -1,16 +1,27 @@
 import { computed, signal } from '@preact/signals';
 import {
   extractAudioDuration,
+  extractVideoProbe,
   extractWaveformPeaks,
   readAudioMetadata,
 } from '../audio/metadata';
 import { PlayerEngine } from '../audio/playerEngine';
 import {
+  registerRuntimeMediaBlob,
+  resolvePlayableBlob,
+  unregisterRuntimeMediaBlob,
+} from '../audio/runtimeMedia';
+import {
+  DEFAULT_HOTKEYS,
   DEFAULT_PREFERENCES,
+  DEFAULT_SUBTITLE_STYLE,
+  DEFAULT_VIDEO_ADJUSTMENTS,
   EQ_PRESETS,
   addBookmark,
   addTrack,
   addTrackToPlaylist,
+  clampSpeed,
+  clampVolume,
   createPlaylist,
   deleteBookmark,
   deletePlaylist,
@@ -22,6 +33,7 @@ import {
   removeTrack,
   removeTrackFromPlaylist,
   renamePlaylist,
+  reorderPlaylistTracks,
   serializeBackupJson,
   setPreference,
   updateBookmarkNote,
@@ -34,8 +46,13 @@ import type {
   BookmarkItem,
   EqGains,
   EqPresetId,
+  HotkeyAction,
+  LibraryGroupMode,
   LibraryViewId,
   LocaleCode,
+  MediaAudioTrackOption,
+  MediaChapter,
+  MediaTextTrackOption,
   MobileMainTab,
   NowPlayingTab,
   PlaybackStatus,
@@ -43,11 +60,18 @@ import type {
   RepeatMode,
   SleepTimerMode,
   SortOption,
+  SubtitleStyle,
   ThemeMode,
   TrimSilenceMode,
   UserPreferences,
+  VideoAdjustments,
 } from '../types/domain';
-import { formatMarkdownNotes, slugifyTitle } from '../utils/formatters';
+import { formatDuration, formatMarkdownNotes, slugifyTitle } from '../utils/formatters';
+import {
+  exportPlaylistM3u,
+  exportPlaylistPls,
+  parsePlaylistFile,
+} from '../utils/playlistFormats';
 
 export const tracksSignal = signal<AudioTrack[]>([]);
 export const playlistsSignal = signal<Playlist[]>([]);
@@ -63,10 +87,15 @@ export const playbackRateSignal = signal<number>(1);
 export const loopASignal = signal<number | null>(null);
 export const loopBSignal = signal<number | null>(null);
 
+export const audioTracksListSignal = signal<MediaAudioTrackOption[]>([]);
+export const nativeTextTracksSignal = signal<MediaTextTrackOption[]>([]);
+export const activeNativeTextTrackIndexSignal = signal<number | null>(null);
+
 export const sleepTimerModeSignal = signal<SleepTimerMode>('off');
 export const sleepTimerRemainingSecSignal = signal<number>(0);
 
 export const activeViewSignal = signal<LibraryViewId>('all');
+export const libraryGroupModeSignal = signal<LibraryGroupMode>('none');
 export const mobileTabSignal = signal<MobileMainTab>('library');
 export const searchQuerySignal = signal<string>('');
 export const sortOptionSignal = signal<SortOption>('recent');
@@ -76,6 +105,9 @@ export const nowPlayingTabSignal = signal<NowPlayingTab>('queue');
 
 export const pendingBookmarkEditIdSignal = signal<string | null>(null);
 export const removeConfirmTrackIdSignal = signal<string | null>(null);
+export const tagEditorTrackIdSignal = signal<string | null>(null);
+export const codecInspectorOpenSignal = signal<boolean>(false);
+export const streamDialogOpenSignal = signal<boolean>(false);
 export const settingsOpenSignal = signal<boolean>(false);
 export const busyImportingSignal = signal<boolean>(false);
 export const toastMessageSignal = signal<string | null>(null);
@@ -138,7 +170,7 @@ export function showToast(message: string): void {
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastMessageSignal.value = null;
-  }, 2400);
+  }, 2600);
 }
 
 export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
@@ -155,7 +187,7 @@ export function applyThemeToDom(mode: ThemeMode): void {
     document.documentElement.setAttribute('data-theme', resolved);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', resolved === 'dark' ? '#151412' : '#F3EDE2');
+      meta.setAttribute('content', resolved === 'dark' ? '#151412' : '#F6F2EA');
     }
   }
   try {
@@ -172,6 +204,14 @@ export function applyThemeToDom(mode: ThemeMode): void {
   void syncNativeStatusBar(resolved);
 }
 
+function refreshDynamicMediaTracks(): void {
+  audioTracksListSignal.value = playerEngine.getAudioTracks();
+  const nativeSubs = playerEngine.getNativeTextTracks();
+  nativeTextTracksSignal.value = nativeSubs;
+  const activeSub = nativeSubs.find((s) => s.active);
+  activeNativeTextTrackIndexSignal.value = activeSub ? Number(activeSub.id) : null;
+}
+
 const playerEngine = new PlayerEngine({
   onTimeUpdate(timeSec) {
     currentTimeSecSignal.value = timeSec;
@@ -180,10 +220,24 @@ const playerEngine = new PlayerEngine({
     durationSecSignal.value = durationSec;
     const id = activeTrackIdSignal.value;
     if (id && durationSec > 0) {
+      const vidEl = playerEngine.getMediaElement();
+      const vw = vidEl.videoWidth || undefined;
+      const vh = vidEl.videoHeight || undefined;
       tracksSignal.value = tracksSignal.value.map((tr) =>
-        tr.id === id && tr.durationSec <= 0 ? { ...tr, durationSec } : tr,
+        tr.id === id
+          ? {
+              ...tr,
+              durationSec: tr.durationSec <= 0 ? durationSec : tr.durationSec,
+              videoWidth: vw ?? tr.videoWidth,
+              videoHeight: vh ?? tr.videoHeight,
+            }
+          : tr,
       );
-      void updateTrack(id, { durationSec });
+      void updateTrack(id, {
+        durationSec,
+        videoWidth: vw,
+        videoHeight: vh,
+      });
     }
   },
   onPlayStateChange(playing) {
@@ -248,6 +302,9 @@ const playerEngine = new PlayerEngine({
     );
     void updateTrack(trackId, { playbackPosition: positionSec });
   },
+  onTracksChanged() {
+    refreshDynamicMediaTracks();
+  },
   onError(msg) {
     showToast(msg);
     if (activeTrackIdSignal.value) {
@@ -265,6 +322,7 @@ function syncEnginePrefs(prefs: UserPreferences): void {
   playerEngine.setVoiceBoost(prefs.voiceBoost);
   playerEngine.setTrimSilenceMode(prefs.trimSilence);
   playerEngine.setMasterVolume(prefs.volume);
+  playerEngine.setAudioDelayMs(prefs.audioDelayMs);
   playerEngine.setSmartRewindSec(prefs.smartRewindSec);
   playerEngine.setSkipIntervals(prefs.skipBackSec, prefs.skipForwardSec);
   if (prefs.volume > 0) {
@@ -356,19 +414,39 @@ export function selectTrack(trackId: string, autoPlay = false): void {
 
   activeTrackIdSignal.value = track.id;
   durationSecSignal.value = track.durationSec;
-  currentTimeSecSignal.value = track.playbackPosition;
+  currentTimeSecSignal.value = track.sourceType === 'stream' ? 0 : track.playbackPosition;
   playbackRateSignal.value = track.playbackRate;
   loopASignal.value = null;
   loopBSignal.value = null;
   pendingBookmarkEditIdSignal.value = null;
+  audioTracksListSignal.value = [];
+  nativeTextTracksSignal.value = [];
+  activeNativeTextTrackIndexSignal.value = null;
   playbackStatusSignal.value = track.playbackPosition > 0 ? 'paused' : 'ready';
 
-  playerEngine.loadTrack(track);
-  if (autoPlay) {
-    void playerEngine.play().then((ok) => {
-      if (ok) playbackStatusSignal.value = 'playing';
-    });
+  if (track.sourceType === 'stream') {
+    playerEngine.loadTrack(track, null);
+    if (autoPlay) {
+      void playerEngine.play().then((ok) => {
+        if (ok) playbackStatusSignal.value = 'playing';
+      });
+    }
+    return;
   }
+
+  void resolvePlayableBlob(track).then((blob) => {
+    if (activeTrackIdSignal.value !== track.id) return;
+    if (!blob) {
+      showToast(t.value.library.relinkHint);
+      return;
+    }
+    playerEngine.loadTrack(track, blob);
+    if (autoPlay) {
+      void playerEngine.play().then((ok) => {
+        if (ok) playbackStatusSignal.value = 'playing';
+      });
+    }
+  });
 }
 
 export function playTrackFromList(trackId: string, listIds: string[]): void {
@@ -443,11 +521,59 @@ export function playNextTrack(): void {
 
 function isLikelyAudioFile(file: File): boolean {
   if (file.type.startsWith('audio/')) return true;
-  return /\.(mp3|m4a|m4b|aac|ogg|opus|flac|wav|webm)$/i.test(file.name);
+  return /\.(mp3|m4a|m4b|aac|ogg|opus|flac|wav|weba)$/i.test(file.name);
 }
 
-export async function importAudioFiles(files: FileList | File[]): Promise<number> {
-  const candidates = Array.from(files).filter(isLikelyAudioFile);
+function isLikelyVideoFile(file: File): boolean {
+  if (file.type.startsWith('video/')) return true;
+  return /\.(mp4|mkv|webm|mov|avi|m4v|ogv|3gp|ts)$/i.test(file.name);
+}
+
+function isLikelyPlaylistFile(file: File): boolean {
+  return /\.(m3u|m3u8|pls)$/i.test(file.name);
+}
+
+function isLikelySubtitleFile(file: File): boolean {
+  return /\.(srt|vtt|ass|ssa)$/i.test(file.name);
+}
+
+function extractFolderPath(file: File): string {
+  const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
+  if (!rel || !rel.includes('/')) return '';
+  const parts = rel.split('/');
+  parts.pop();
+  return parts.join('/');
+}
+
+export interface FileWithOptionalHandle {
+  file: File;
+  handle?: FileSystemFileHandle | null;
+}
+
+export async function importMediaFiles(
+  input: FileList | File[] | FileWithOptionalHandle[],
+): Promise<number> {
+  const rawItems: Array<File | FileWithOptionalHandle> = Array.isArray(input)
+    ? input
+    : Array.from(input);
+  const normalized: FileWithOptionalHandle[] = rawItems.map((item) =>
+    item instanceof File ? { file: item, handle: null } : item,
+  );
+
+  // Handle dropped playlist files (.m3u / .pls)
+  for (const entry of normalized) {
+    if (isLikelyPlaylistFile(entry.file)) {
+      await importPlaylistFileAction(entry.file);
+    } else if (isLikelySubtitleFile(entry.file) && activeTrackIdSignal.value) {
+      const subText = await entry.file.text();
+      await attachSubtitleAction(activeTrackIdSignal.value, subText, entry.file.name);
+      showToast(t.value.videoFx.subtitleLoaded);
+    }
+  }
+
+  const candidates = normalized.filter(
+    ({ file }) => isLikelyAudioFile(file) || isLikelyVideoFile(file),
+  );
   if (candidates.length === 0) return 0;
 
   busyImportingSignal.value = true;
@@ -456,12 +582,19 @@ export async function importAudioFiles(files: FileList | File[]): Promise<number
   let skippedInvalid = 0;
 
   try {
-    for (const file of candidates) {
-      const [meta, probedDuration, waveformResult] = await Promise.all([
+    for (const { file, handle } of candidates) {
+      const isVideo = isLikelyVideoFile(file);
+      const folderPath = extractFolderPath(file);
+
+      // Parse metadata in dedicated Web Worker (Optimization #2)
+      const [meta, mediaProbe, waveformResult] = await Promise.all([
         readAudioMetadata(file),
-        extractAudioDuration(file),
-        extractWaveformPeaks(file, file.name, 120),
+        isVideo ? extractVideoProbe(file) : extractAudioDuration(file),
+        extractWaveformPeaks(file, file.name, 120, isVideo),
       ]);
+
+      const probedDuration = typeof mediaProbe === 'number' ? mediaProbe : mediaProbe.durationSec;
+      const videoProbe = typeof mediaProbe === 'number' ? null : mediaProbe;
 
       const durationSec =
         meta.durationSec > 0
@@ -470,28 +603,45 @@ export async function importAudioFiles(files: FileList | File[]): Promise<number
             ? probedDuration
             : waveformResult.decodedDurationSec;
 
-      if (durationSec <= 0 && !file.type.startsWith('audio/')) {
+      if (durationSec <= 0 && !file.type.startsWith('audio/') && !file.type.startsWith('video/')) {
         skippedInvalid++;
         continue;
       }
 
       const fallbackTitle = file.name.replace(/\.[^/.]+$/, '') || file.name;
+      const chapters: MediaChapter[] =
+        meta.chapters.length > 0 ? meta.chapters : (videoProbe?.chapters ?? []);
+
       const created = await addTrack({
         title: meta.title || fallbackTitle,
         artist: meta.artist || '',
         album: meta.album || '',
+        genre: meta.genre || '',
+        year: meta.year,
+        folderPath,
+        mediaKind: isVideo ? 'video' : 'audio',
+        sourceType: 'file',
         durationSec,
         fileSize: file.size,
-        mimeType: file.type || 'audio/mpeg',
+        mimeType: file.type || (isVideo ? 'video/mp4' : 'audio/mpeg'),
         codec: meta.codec,
+        videoCodec: meta.videoCodec,
+        audioCodec: meta.audioCodec,
+        videoWidth: videoProbe?.videoWidth || undefined,
+        videoHeight: videoProbe?.videoHeight || undefined,
         bitrate: meta.bitrate,
         sampleRate: meta.sampleRate,
         playbackRate: preferencesSignal.value.defaultSpeed,
         peaks: waveformResult.peaks,
-        artworkDataUrl: meta.artworkDataUrl,
+        artworkDataUrl: meta.artworkDataUrl || videoProbe?.posterDataUrl || null,
         lyricsLrc: meta.lyricsLrc,
+        chapters,
+        fileHandle: handle ?? null,
         blob: file,
       });
+
+      // Keep File in session RAM registry (especially critical for zero-IDB-blob videos)
+      registerRuntimeMediaBlob(created.id, file);
 
       tracksSignal.value = [created, ...tracksSignal.value];
       queueIdsSignal.value = [...queueIdsSignal.value, created.id];
@@ -510,6 +660,163 @@ export async function importAudioFiles(files: FileList | File[]): Promise<number
   }
 
   return addedCount;
+}
+
+// Backward-compatible export for tests/callers
+export const importAudioFiles = importMediaFiles;
+
+export async function addStreamUrlAction(params: {
+  url: string;
+  title?: string;
+  mediaKind?: 'audio' | 'video';
+}): Promise<AudioTrack | null> {
+  const trimmed = params.url.trim();
+  if (!trimmed) return null;
+
+  if (/^(rtsp|smb|upnp|dlna):/i.test(trimmed)) {
+    showToast(t.value.stream.unsupportedProtocol);
+    return null;
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(trimmed);
+  } catch {
+    showToast(t.value.stream.invalidUrl);
+    return null;
+  }
+
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    showToast(t.value.stream.unsupportedProtocol);
+    return null;
+  }
+
+  const isHls = /\.m3u8(\?|$)/i.test(trimmed);
+  const guessedVideo =
+    params.mediaKind === 'video' ||
+    isHls ||
+    /\.(mp4|webm|mov|m4v)(\?|$)/i.test(trimmed);
+  const fallbackName =
+    parsedUrl.pathname.split('/').pop()?.replace(/\.[^/.]+$/, '') || parsedUrl.hostname;
+
+  const created = await addTrack({
+    title: params.title?.trim() || fallbackName,
+    artist: parsedUrl.hostname,
+    album: isHls ? 'HLS Stream' : 'Network Stream',
+    genre: 'Stream',
+    mediaKind: guessedVideo ? 'video' : 'audio',
+    sourceType: 'stream',
+    streamUrl: trimmed,
+    durationSec: 0,
+    fileSize: 0,
+    mimeType: isHls
+      ? 'application/vnd.apple.mpegurl'
+      : guessedVideo
+        ? 'video/mp4'
+        : 'audio/mpeg',
+    codec: isHls ? 'HLS' : 'HTTP',
+    playbackRate: preferencesSignal.value.defaultSpeed,
+    peaks: Array.from({ length: 120 }, (_, i) => 0.25 + 0.45 * Math.abs(Math.sin(i * 0.2))),
+  });
+
+  tracksSignal.value = [created, ...tracksSignal.value];
+  queueIdsSignal.value = [...queueIdsSignal.value, created.id];
+  selectTrack(created.id, true);
+  return created;
+}
+
+export async function importPlaylistFileAction(file: File): Promise<Playlist | null> {
+  try {
+    const raw = await file.text();
+    const parsed = parsePlaylistFile(raw, file.name);
+    if (parsed.entries.length === 0) return null;
+
+    const matchedIds: string[] = [];
+    const existing = tracksSignal.value;
+
+    for (const entry of parsed.entries) {
+      if (/^https?:\/\//i.test(entry.location)) {
+        const existingStream = existing.find((tr) => tr.streamUrl === entry.location);
+        if (existingStream) {
+          matchedIds.push(existingStream.id);
+        } else {
+          const isHls = /\.m3u8(\?|$)/i.test(entry.location);
+          const created = await addTrack({
+            title: entry.title,
+            artist: new URL(entry.location).hostname,
+            album: file.name.replace(/\.[^/.]+$/, ''),
+            mediaKind: isHls ? 'video' : 'audio',
+            sourceType: 'stream',
+            streamUrl: entry.location,
+            durationSec: entry.durationSec,
+            fileSize: 0,
+            mimeType: isHls ? 'application/vnd.apple.mpegurl' : 'audio/mpeg',
+            codec: isHls ? 'HLS' : 'HTTP',
+            peaks: Array.from({ length: 120 }, () => 0.35),
+          });
+          tracksSignal.value = [created, ...tracksSignal.value];
+          matchedIds.push(created.id);
+        }
+      } else {
+        const targetName = entry.location.split(/[\\/]/).pop()?.replace(/\.[^/.]+$/, '').toLowerCase() ?? '';
+        const found = existing.find(
+          (tr) =>
+            tr.title.toLowerCase() === entry.title.toLowerCase() ||
+            (targetName && tr.title.toLowerCase() === targetName),
+        );
+        if (found) matchedIds.push(found.id);
+      }
+    }
+
+    const plName = file.name.replace(/\.[^/.]+$/, '') || 'Imported Playlist';
+    const createdPl = await createPlaylistAction(plName, matchedIds);
+    showToast(`${createdPl.name} (${matchedIds.length})`);
+    return createdPl;
+  } catch {
+    return null;
+  }
+}
+
+export function exportPlaylistAction(playlistId: string, format: 'm3u' | 'pls'): void {
+  const pl = playlistsSignal.value.find((p) => p.id === playlistId);
+  if (!pl) return;
+  const map = tracksByIdSignal.value;
+  const items = pl.trackIds
+    .map((id) => map.get(id))
+    .filter((tr): tr is AudioTrack => Boolean(tr));
+  const content = format === 'pls' ? exportPlaylistPls(items) : exportPlaylistM3u(pl.name, items);
+  triggerDownloadFile(
+    `${slugifyTitle(pl.name)}.${format}`,
+    content,
+    format === 'pls' ? 'audio/x-scpls;charset=utf-8' : 'audio/x-mpegurl;charset=utf-8',
+  );
+}
+
+export async function reorderPlaylistAction(
+  playlistId: string,
+  orderedTrackIds: string[],
+): Promise<void> {
+  const updated = await reorderPlaylistTracks(playlistId, orderedTrackIds);
+  if (!updated) return;
+  playlistsSignal.value = playlistsSignal.value.map((pl) =>
+    pl.id === playlistId ? updated : pl,
+  );
+}
+
+export async function updateTrackMetadataAction(
+  trackId: string,
+  patch: {
+    title: string;
+    artist: string;
+    album: string;
+    genre: string;
+    year: number | null;
+    artworkDataUrl?: string | null;
+  },
+): Promise<void> {
+  const updated = await updateTrack(trackId, patch);
+  if (!updated) return;
+  tracksSignal.value = tracksSignal.value.map((tr) => (tr.id === trackId ? updated : tr));
 }
 
 export async function toggleFavoriteAction(trackId: string): Promise<void> {
@@ -534,6 +841,24 @@ export async function clearLrcFromTrack(trackId: string): Promise<void> {
     tr.id === trackId ? { ...tr, lyricsLrc: null } : tr,
   );
   await updateTrack(trackId, { lyricsLrc: null });
+}
+
+export async function attachSubtitleAction(
+  trackId: string,
+  rawSub: string,
+  label: string,
+): Promise<void> {
+  tracksSignal.value = tracksSignal.value.map((tr) =>
+    tr.id === trackId ? { ...tr, subtitleContent: rawSub, subtitleLabel: label } : tr,
+  );
+  await updateTrack(trackId, { subtitleContent: rawSub, subtitleLabel: label });
+}
+
+export async function clearSubtitleAction(trackId: string): Promise<void> {
+  tracksSignal.value = tracksSignal.value.map((tr) =>
+    tr.id === trackId ? { ...tr, subtitleContent: null, subtitleLabel: null } : tr,
+  );
+  await updateTrack(trackId, { subtitleContent: null, subtitleLabel: null });
 }
 
 export async function createPlaylistAction(
@@ -581,8 +906,12 @@ export async function removeTrackFromPlaylistAction(
   );
 }
 
-export function triggerDownloadFile(filename: string, content: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
+export function triggerDownloadFile(
+  filename: string,
+  content: string | Blob,
+  mimeType: string,
+): void {
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -630,6 +959,7 @@ export async function confirmRemoveTrack(
     playerEngine.unload();
   }
 
+  unregisterRuntimeMediaBlob(trackId);
   await removeTrack(trackId);
 
   tracksSignal.value = tracksSignal.value.filter((tr) => tr.id !== trackId);
@@ -672,6 +1002,13 @@ export async function togglePlayPause(): Promise<void> {
   }
 }
 
+export function stopPlayback(): void {
+  if (!activeTrackSignal.value) return;
+  playerEngine.stop();
+  playbackStatusSignal.value = 'paused';
+  currentTimeSecSignal.value = 0;
+}
+
 export function seekTo(seconds: number): void {
   const track = activeTrackSignal.value;
   if (!track) return;
@@ -689,7 +1026,7 @@ export function seekRelative(deltaSec: number): void {
 }
 
 export function setSpeed(rate: number): void {
-  const clamped = Math.max(0.5, Math.min(3, Math.round(rate * 20) / 20));
+  const clamped = clampSpeed(rate, 1);
   playbackRateSignal.value = clamped;
   playerEngine.setPlaybackRate(clamped);
 
@@ -862,7 +1199,7 @@ export async function setSkipIntervalsAction(
 }
 
 export async function setVolumeAction(volume: number): Promise<void> {
-  const clamped = Math.max(0, Math.min(1, volume));
+  const clamped = clampVolume(volume, 1);
   if (clamped > 0) lastUnmutedVolume = clamped;
   playerEngine.setMasterVolume(clamped);
   preferencesSignal.value = { ...preferencesSignal.value, volume: clamped };
@@ -874,9 +1211,98 @@ export async function toggleMuteAction(): Promise<void> {
   await setVolumeAction(cur > 0 ? 0 : lastUnmutedVolume || 1);
 }
 
+export async function setAudioDelayAction(delayMs: number): Promise<void> {
+  const clamped = Math.max(0, Math.min(2000, Math.round(delayMs)));
+  playerEngine.setAudioDelayMs(clamped);
+  preferencesSignal.value = { ...preferencesSignal.value, audioDelayMs: clamped };
+  await setPreference('audioDelayMs', clamped);
+}
+
 export async function setDefaultSpeedAction(speed: number): Promise<void> {
-  preferencesSignal.value = { ...preferencesSignal.value, defaultSpeed: speed };
-  await setPreference('defaultSpeed', speed);
+  const clamped = clampSpeed(speed, 1);
+  preferencesSignal.value = { ...preferencesSignal.value, defaultSpeed: clamped };
+  await setPreference('defaultSpeed', clamped);
+}
+
+export async function setVideoAdjustmentsAction(
+  patch: Partial<VideoAdjustments>,
+): Promise<void> {
+  const next: VideoAdjustments = {
+    ...preferencesSignal.value.videoAdjustments,
+    ...patch,
+  };
+  preferencesSignal.value = { ...preferencesSignal.value, videoAdjustments: next };
+  await setPreference('videoAdjustments', next);
+}
+
+export async function resetVideoAdjustmentsAction(): Promise<void> {
+  const next: VideoAdjustments = { ...DEFAULT_VIDEO_ADJUSTMENTS };
+  preferencesSignal.value = { ...preferencesSignal.value, videoAdjustments: next };
+  await setPreference('videoAdjustments', next);
+}
+
+export async function setSubtitleStyleAction(patch: Partial<SubtitleStyle>): Promise<void> {
+  const next: SubtitleStyle = {
+    ...preferencesSignal.value.subtitleStyle,
+    ...patch,
+  };
+  preferencesSignal.value = { ...preferencesSignal.value, subtitleStyle: next };
+  await setPreference('subtitleStyle', next);
+}
+
+export async function resetSubtitleStyleAction(): Promise<void> {
+  const next: SubtitleStyle = { ...DEFAULT_SUBTITLE_STYLE };
+  preferencesSignal.value = { ...preferencesSignal.value, subtitleStyle: next };
+  await setPreference('subtitleStyle', next);
+}
+
+export async function setHotkeyAction(action: HotkeyAction, code: string): Promise<void> {
+  const next = { ...preferencesSignal.value.hotkeys, [action]: code };
+  preferencesSignal.value = { ...preferencesSignal.value, hotkeys: next };
+  await setPreference('hotkeys', next);
+}
+
+export async function resetHotkeysAction(): Promise<void> {
+  const next = { ...DEFAULT_HOTKEYS };
+  preferencesSignal.value = { ...preferencesSignal.value, hotkeys: next };
+  await setPreference('hotkeys', next);
+}
+
+export function selectAudioTrackAction(trackId: string | number): void {
+  playerEngine.selectAudioTrack(trackId);
+  refreshDynamicMediaTracks();
+}
+
+export function selectNativeTextTrackAction(index: number | null): void {
+  playerEngine.selectNativeTextTrack(index);
+  refreshDynamicMediaTracks();
+}
+
+export async function togglePictureInPictureAction(): Promise<void> {
+  const res = await playerEngine.togglePictureInPicture();
+  if (res === 'unsupported') {
+    showToast(t.value.videoFx.pipUnsupported);
+  }
+}
+
+export async function captureSnapshotAction(): Promise<void> {
+  const track = activeTrackSignal.value;
+  if (!track) return;
+  const blob = await playerEngine.captureSnapshotBlob();
+  if (!blob) {
+    showToast(t.value.videoFx.snapshotUnavailable);
+    return;
+  }
+  const stamp = formatDuration(currentTimeSecSignal.value).replace(/:/g, '-');
+  triggerDownloadFile(`${slugifyTitle(track.title)}-${stamp}.png`, blob, 'image/png');
+  showToast(t.value.videoFx.snapshotSaved);
+}
+
+export async function promptCastAction(): Promise<void> {
+  const ok = await playerEngine.promptRemotePlayback();
+  if (!ok) {
+    showToast(t.value.stream.castUnavailable);
+  }
 }
 
 export async function pinBookmarkNow(): Promise<BookmarkItem | null> {

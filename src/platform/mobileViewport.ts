@@ -9,7 +9,7 @@ export async function syncNativeStatusBar(resolvedTheme: 'light' | 'dark'): Prom
       style: resolvedTheme === 'dark' ? Style.Dark : Style.Light,
     });
     await StatusBar.setBackgroundColor({
-      color: resolvedTheme === 'dark' ? '#151412' : '#F3EDE2',
+      color: resolvedTheme === 'dark' ? '#151412' : '#F6F2EA',
     });
   } catch {
     // Ignore on platforms where StatusBar APIs are partially supported

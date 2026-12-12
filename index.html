@@ -6,12 +6,12 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#F3EDE2" />
+    <meta name="theme-color" content="#F6F2EA" />
     <meta
       name="description"
-      content="Tapetomy — Offline audio, podcast & audiobook player with playlists, waveform scrubbing, 5-band EQ, silence trimming, synced lyrics, and bookmarks."
+      content="Tapetomy — Lightweight offline-first audio & video player with equalizer, 200% boost, visualizer, custom subtitles, HLS streaming, and media inspector."
     />
-    <title>Tapetomy — Audio Player</title>
+    <title>Tapetomy — Media Player</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -27,7 +27,7 @@
           document.documentElement.setAttribute('data-theme', theme);
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) {
-            meta.setAttribute('content', theme === 'dark' ? '#151412' : '#F3EDE2');
+            meta.setAttribute('content', theme === 'dark' ? '#151412' : '#F6F2EA');
           }
         } catch (e) {}
       })();

@@ -17,7 +17,7 @@ export function PwaUpdateBanner() {
   return (
     <div
       role="status"
-      class="fixed bottom-24 md:bottom-24 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md tp-cutout px-4 py-2.5 flex items-center justify-between gap-3"
+      class="fixed bottom-24 md:bottom-24 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md tp-card px-4 py-2.5 flex items-center justify-between gap-3"
     >
       <p class="text-xs font-medium">{needRefresh ? dict.pwa.updateAvailable : dict.pwa.offlineReady}</p>
       <div class="flex items-center gap-1.5 shrink-0">

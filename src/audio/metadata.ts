@@ -1,91 +1,84 @@
-import { parseBlob, selectCover } from 'music-metadata';
+import type { MediaChapter } from '../types/domain';
+import {
+  parseMediaMetadataInContext,
+  type WorkerParseRequest,
+  type WorkerParseResponse,
+  type WorkerParsedMetadata,
+} from './metadata.worker';
 
-export interface ParsedAudioMetadata {
-  title: string | null;
-  artist: string | null;
-  album: string | null;
-  durationSec: number;
-  codec: string;
-  bitrate: number;
-  sampleRate: number;
-  artworkDataUrl: string | null;
-  lyricsLrc: string | null;
-}
+export type ParsedAudioMetadata = WorkerParsedMetadata;
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+let workerInstance: Worker | null = null;
+let workerUnavailable = false;
+let workerJobSeq = 0;
+const pendingJobs = new Map<
+  number,
+  { resolve: (res: WorkerParsedMetadata) => void; timer: ReturnType<typeof setTimeout> }
+>();
+
+function getMetadataWorker(): Worker | null {
+  if (workerUnavailable || typeof Worker === 'undefined' || typeof window === 'undefined') {
+    return null;
   }
-  return btoa(binary);
+  if (!workerInstance) {
+    try {
+      workerInstance = new Worker(new URL('./metadata.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      workerInstance.onmessage = (event: MessageEvent<WorkerParseResponse>) => {
+        const job = pendingJobs.get(event.data.id);
+        if (job) {
+          clearTimeout(job.timer);
+          pendingJobs.delete(event.data.id);
+          job.resolve(event.data.result);
+        }
+      };
+      workerInstance.onerror = () => {
+        workerUnavailable = true;
+        for (const [id, job] of pendingJobs.entries()) {
+          clearTimeout(job.timer);
+          pendingJobs.delete(id);
+          job.resolve({
+            title: null,
+            artist: null,
+            album: null,
+            genre: '',
+            year: null,
+            durationSec: 0,
+            codec: '',
+            bitrate: 0,
+            sampleRate: 0,
+            artworkDataUrl: null,
+            lyricsLrc: null,
+            chapters: [],
+          });
+        }
+      };
+    } catch {
+      workerUnavailable = true;
+      return null;
+    }
+  }
+  return workerInstance;
 }
 
 export async function readAudioMetadata(blob: Blob): Promise<ParsedAudioMetadata> {
-  const empty: ParsedAudioMetadata = {
-    title: null,
-    artist: null,
-    album: null,
-    durationSec: 0,
-    codec: '',
-    bitrate: 0,
-    sampleRate: 0,
-    artworkDataUrl: null,
-    lyricsLrc: null,
-  };
-
-  try {
-    const meta = await parseBlob(blob, { duration: true });
-    const cover = selectCover(meta.common.picture);
-    let artworkDataUrl: string | null = null;
-
-    if (cover && cover.data && cover.data.length > 0 && cover.data.length <= 512 * 1024) {
-      const mime = cover.format || 'image/jpeg';
-      artworkDataUrl = `data:${mime};base64,${bytesToBase64(cover.data)}`;
-    }
-
-    let lyricsLrc: string | null = null;
-    if (Array.isArray(meta.common.lyrics) && meta.common.lyrics.length > 0) {
-      const first = meta.common.lyrics[0];
-      if (first.syncText && first.syncText.length > 0) {
-        const lrcLines = first.syncText
-          .filter((item) => item.text?.trim())
-          .map((item) => {
-            const ms = Math.max(0, item.timestamp ?? 0);
-            const totalSec = ms / 1000;
-            const mins = Math.floor(totalSec / 60);
-            const secs = (totalSec % 60).toFixed(2).padStart(5, '0');
-            return `[${String(mins).padStart(2, '0')}:${secs}] ${item.text.trim()}`;
-          });
-        lyricsLrc = lrcLines.length > 0 ? lrcLines.join('\n') : null;
-      } else if (first.text?.trim()) {
-        lyricsLrc = first.text.trim();
-      }
-    }
-
-    return {
-      title: meta.common.title?.trim() || null,
-      artist: meta.common.artist?.trim() || meta.common.albumArtist?.trim() || null,
-      album: meta.common.album?.trim() || null,
-      durationSec:
-        typeof meta.format.duration === 'number' && Number.isFinite(meta.format.duration)
-          ? meta.format.duration
-          : 0,
-      codec: meta.format.codec?.trim() || meta.format.container?.trim() || '',
-      bitrate:
-        typeof meta.format.bitrate === 'number' && Number.isFinite(meta.format.bitrate)
-          ? Math.round(meta.format.bitrate)
-          : 0,
-      sampleRate:
-        typeof meta.format.sampleRate === 'number' && Number.isFinite(meta.format.sampleRate)
-          ? Math.round(meta.format.sampleRate)
-          : 0,
-      artworkDataUrl,
-      lyricsLrc,
-    };
-  } catch {
-    return empty;
+  const worker = getMetadataWorker();
+  if (!worker) {
+    return parseMediaMetadataInContext(blob);
   }
+
+  return new Promise((resolve) => {
+    const id = ++workerJobSeq;
+    const timer = setTimeout(() => {
+      pendingJobs.delete(id);
+      void parseMediaMetadataInContext(blob).then(resolve);
+    }, 8000);
+
+    pendingJobs.set(id, { resolve, timer });
+    const req: WorkerParseRequest = { id, blob };
+    worker.postMessage(req);
+  });
 }
 
 export function generateFallbackPeaks(seed: string, barCount = 120): number[] {
@@ -111,10 +104,11 @@ export async function extractWaveformPeaks(
   blob: Blob,
   seed: string,
   barCount = 120,
+  skipDecode = false,
 ): Promise<{ peaks: number[]; decodedDurationSec: number }> {
   const fallback = generateFallbackPeaks(seed, barCount);
 
-  if (typeof window === 'undefined' || blob.size > 45 * 1024 * 1024) {
+  if (skipDecode || typeof window === 'undefined' || blob.size > 32 * 1024 * 1024) {
     return { peaks: fallback, decodedDurationSec: 0 };
   }
 
@@ -169,6 +163,125 @@ export async function extractWaveformPeaks(
       void ctx.close().catch(() => {});
     }
   }
+}
+
+export interface VideoProbeResult {
+  durationSec: number;
+  videoWidth: number;
+  videoHeight: number;
+  posterDataUrl: string | null;
+  chapters: MediaChapter[];
+}
+
+export function extractVideoProbe(blob: Blob, timeoutMs = 4500): Promise<VideoProbeResult> {
+  return new Promise((resolve) => {
+    const empty: VideoProbeResult = {
+      durationSec: 0,
+      videoWidth: 0,
+      videoHeight: 0,
+      posterDataUrl: null,
+      chapters: [],
+    };
+    if (
+      typeof document === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      resolve(empty);
+      return;
+    }
+
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.muted = true;
+    probe.playsInline = true;
+    const tempUrl = URL.createObjectURL(blob);
+    let settled = false;
+
+    const cleanup = (res: VideoProbeResult) => {
+      if (settled) return;
+      settled = true;
+      probe.removeEventListener('loadedmetadata', onMeta);
+      probe.removeEventListener('seeked', onSeeked);
+      probe.removeEventListener('error', onErr);
+      clearTimeout(timeoutId);
+      try {
+        probe.removeAttribute('src');
+        probe.load();
+      } catch {
+        // Ignore cleanup errors
+      }
+      URL.revokeObjectURL(tempUrl);
+      resolve(res);
+    };
+
+    const capturePoster = (): string | null => {
+      try {
+        if (probe.videoWidth <= 0 || probe.videoHeight <= 0) return null;
+        const maxDim = 400;
+        const scale = Math.min(1, maxDim / Math.max(probe.videoWidth, probe.videoHeight));
+        const w = Math.max(1, Math.round(probe.videoWidth * scale));
+        const h = Math.max(1, Math.round(probe.videoHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(probe, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', 0.78);
+      } catch {
+        return null;
+      }
+    };
+
+    const onSeeked = () => {
+      cleanup({
+        durationSec: Number.isFinite(probe.duration) ? probe.duration : 0,
+        videoWidth: probe.videoWidth || 0,
+        videoHeight: probe.videoHeight || 0,
+        posterDataUrl: capturePoster(),
+        chapters: [],
+      });
+    };
+
+    const onMeta = () => {
+      const dur = Number.isFinite(probe.duration) ? probe.duration : 0;
+      const w = probe.videoWidth || 0;
+      const h = probe.videoHeight || 0;
+      if (dur > 1 && w > 0) {
+        try {
+          probe.currentTime = Math.min(dur * 0.12, 8);
+          return;
+        } catch {
+          // Fall through
+        }
+      }
+      cleanup({
+        durationSec: dur,
+        videoWidth: w,
+        videoHeight: h,
+        posterDataUrl: null,
+        chapters: [],
+      });
+    };
+
+    const onErr = () => cleanup(empty);
+
+    const timeoutId = setTimeout(() => {
+      cleanup({
+        durationSec: Number.isFinite(probe.duration) ? probe.duration : 0,
+        videoWidth: probe.videoWidth || 0,
+        videoHeight: probe.videoHeight || 0,
+        posterDataUrl: null,
+        chapters: [],
+      });
+    }, timeoutMs);
+
+    probe.addEventListener('loadedmetadata', onMeta);
+    probe.addEventListener('seeked', onSeeked);
+    probe.addEventListener('error', onErr);
+    probe.src = tempUrl;
+  });
 }
 
 export function extractAudioDuration(blob: Blob, timeoutMs = 4500): Promise<number> {

@@ -1,6 +1,8 @@
 import {
   Bookmark,
+  Cast,
   Heart,
+  Info,
   PanelRight,
   Pause,
   Play,
@@ -11,6 +13,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Square,
   Timer,
   Volume2,
   VolumeX,
@@ -18,7 +21,10 @@ import {
 import { useEffect } from 'preact/hooks';
 import { interpolate, t } from '../i18n';
 import {
+  activeBookmarksSignal,
   activeTrackSignal,
+  captureSnapshotAction,
+  codecInspectorOpenSignal,
   currentTimeSecSignal,
   cycleAbLoop,
   cycleRepeatModeAction,
@@ -31,6 +37,7 @@ import {
   playbackRateSignal,
   playbackStatusSignal,
   preferencesSignal,
+  promptCastAction,
   removeConfirmTrackIdSignal,
   seekRelative,
   seekTo,
@@ -40,18 +47,23 @@ import {
   settingsOpenSignal,
   sleepTimerModeSignal,
   sleepTimerRemainingSecSignal,
+  stopPlayback,
+  streamDialogOpenSignal,
+  tagEditorTrackIdSignal,
   toggleFavoriteAction,
   toggleMuteAction,
+  togglePictureInPictureAction,
   togglePlayPause,
   toggleShuffleAction,
 } from '../state/store';
 import type { SleepTimerMode } from '../types/domain';
 import { formatDuration, formatSpeed } from '../utils/formatters';
 import { CoverArt } from './CoverArt';
+import { SeekTimelineBar } from './SeekTimelineBar';
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from './ui/Popover';
 import { Slider } from './ui/Slider';
 
-const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5] as const;
+const SPEED_OPTIONS = [0.25, 0.5, 1, 1.25, 1.5, 2, 3, 4] as const;
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -67,6 +79,7 @@ export function PlayerBar() {
   const status = playbackStatusSignal.value;
   const elapsed = currentTimeSecSignal.value;
   const duration = durationSecSignal.value || track?.durationSec || 0;
+  const bookmarks = activeBookmarksSignal.value;
   const rate = playbackRateSignal.value;
   const prefs = preferencesSignal.value;
   const sleepMode = sleepTimerModeSignal.value;
@@ -74,55 +87,67 @@ export function PlayerBar() {
   const isNowPlayingOpen = nowPlayingOpenSignal.value;
   const isPlaying = status === 'playing';
 
-  // Global desktop keyboard shortcuts
+  // Global customizable keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target)) return;
-      if (settingsOpenSignal.value || removeConfirmTrackIdSignal.value !== null) return;
+      if (
+        settingsOpenSignal.value ||
+        removeConfirmTrackIdSignal.value !== null ||
+        tagEditorTrackIdSignal.value !== null ||
+        streamDialogOpenSignal.value ||
+        codecInspectorOpenSignal.value
+      ) {
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (!activeTrackSignal.value) return;
 
-      switch (event.code) {
-        case 'Space':
-          event.preventDefault();
-          void togglePlayPause();
-          break;
-        case 'ArrowLeft':
-          event.preventDefault();
-          seekRelative(-preferencesSignal.value.skipBackSec);
-          break;
-        case 'ArrowRight':
-          event.preventDefault();
-          seekRelative(preferencesSignal.value.skipForwardSec);
-          break;
-        case 'KeyB':
-          event.preventDefault();
-          void pinBookmarkNow();
-          break;
-        case 'KeyL':
-          event.preventDefault();
-          cycleAbLoop();
-          break;
-        case 'KeyM':
-          event.preventDefault();
-          void toggleMuteAction();
-          break;
-        case 'KeyS':
-          event.preventDefault();
-          void toggleShuffleAction();
-          break;
-        case 'KeyR':
-          event.preventDefault();
-          void cycleRepeatModeAction();
-          break;
-        case 'BracketLeft':
-          event.preventDefault();
-          setSpeed(playbackRateSignal.value - 0.25);
-          break;
-        case 'BracketRight':
-          event.preventDefault();
-          setSpeed(playbackRateSignal.value + 0.25);
-          break;
+      const hk = preferencesSignal.value.hotkeys;
+      const code = event.code;
+
+      if (code === hk.playPause) {
+        event.preventDefault();
+        void togglePlayPause();
+      } else if (code === hk.stop) {
+        event.preventDefault();
+        stopPlayback();
+      } else if (code === hk.skipBack) {
+        event.preventDefault();
+        seekRelative(-preferencesSignal.value.skipBackSec);
+      } else if (code === hk.skipForward) {
+        event.preventDefault();
+        seekRelative(preferencesSignal.value.skipForwardSec);
+      } else if (code === hk.speedDown) {
+        event.preventDefault();
+        setSpeed(playbackRateSignal.value - 0.25);
+      } else if (code === hk.speedUp) {
+        event.preventDefault();
+        setSpeed(playbackRateSignal.value + 0.25);
+      } else if (code === hk.mute) {
+        event.preventDefault();
+        void toggleMuteAction();
+      } else if (code === hk.fullscreen) {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent('tapetomy:toggle-fullscreen'));
+      } else if (code === hk.pip) {
+        event.preventDefault();
+        void togglePictureInPictureAction();
+      } else if (code === hk.snapshot) {
+        event.preventDefault();
+        void captureSnapshotAction();
+      } else if (code === hk.bookmark) {
+        event.preventDefault();
+        void pinBookmarkNow();
+      } else if (code === hk.repeat) {
+        event.preventDefault();
+        void cycleRepeatModeAction();
+      } else if (code === hk.shuffle) {
+        event.preventDefault();
+        void toggleShuffleAction();
+      } else if (code === 'KeyL') {
+        event.preventDefault();
+        cycleAbLoop();
       }
     };
 
@@ -148,9 +173,9 @@ export function PlayerBar() {
         : dict.player.repeatOff;
 
   return (
-    <footer class="hidden md:grid md:grid-cols-12 items-center gap-4 h-20 px-5 border-t border-[var(--tp-border)] bg-[var(--tp-surface)]/95 backdrop-blur-sm shrink-0 z-20">
-      {/* Left: Track Info */}
-      <div class="col-span-3 flex items-center gap-3 min-w-0">
+    <footer class="hidden md:grid md:grid-cols-12 items-center gap-3 h-20 px-4 lg:px-5 border-t border-[var(--tp-border)] bg-[var(--tp-surface)] shrink-0 z-20">
+      {/* Left: Media Info */}
+      <div class="col-span-3 flex items-center gap-2.5 min-w-0">
         {track ? (
           <>
             <button
@@ -158,9 +183,14 @@ export function PlayerBar() {
               onClick={() => {
                 nowPlayingOpenSignal.value = !nowPlayingOpenSignal.value;
               }}
-              class="flex items-center gap-3 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
+              class="flex items-center gap-2.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
             >
-              <CoverArt title={track.title} artworkDataUrl={track.artworkDataUrl} size="sm" />
+              <CoverArt
+                title={track.title}
+                artworkDataUrl={track.artworkDataUrl}
+                size="sm"
+                mediaKind={track.mediaKind}
+              />
               <div class="min-w-0 flex-1">
                 <p class="tp-display text-xs font-bold truncate">{track.title}</p>
                 <p class="text-[11px] text-[var(--tp-ink-muted)] truncate">
@@ -188,20 +218,20 @@ export function PlayerBar() {
         )}
       </div>
 
-      {/* Center: Transport + Seek Bar */}
-      <div class="col-span-6 flex flex-col items-center gap-1 max-w-xl w-full mx-auto">
-        <div class="flex items-center gap-2">
+      {/* Center: Transport + Hover-Preview Timeline */}
+      <div class="col-span-5 lg:col-span-6 flex flex-col items-center gap-1 max-w-xl w-full mx-auto">
+        <div class="flex items-center gap-1.5">
           <button
             type="button"
             disabled={!track}
             onClick={() => void toggleShuffleAction()}
             aria-label={dict.player.shuffle}
-            title={`${dict.player.shuffle} [S]`}
-            class={`tp-icon-btn w-8 h-8 ${
+            title={dict.player.shuffle}
+            class={`tp-icon-btn w-7 h-7 ${
               prefs.shuffle ? 'text-[var(--tp-accent)]' : 'text-[var(--tp-ink-muted)]'
             }`}
           >
-            <Shuffle size={15} strokeWidth={2} />
+            <Shuffle size={14} strokeWidth={2} />
           </button>
 
           <button
@@ -211,7 +241,7 @@ export function PlayerBar() {
             aria-label={dict.player.prev}
             class="tp-icon-btn w-8 h-8"
           >
-            <SkipBack size={16} strokeWidth={2} />
+            <SkipBack size={15} strokeWidth={2} />
           </button>
 
           <button
@@ -219,10 +249,10 @@ export function PlayerBar() {
             disabled={!track}
             onClick={() => seekRelative(-prefs.skipBackSec)}
             aria-label={interpolate(dict.player.skipBack, { sec: prefs.skipBackSec })}
-            class="tp-icon-btn px-2 h-8 gap-0.5 text-[var(--tp-ink-muted)]"
+            class="tp-icon-btn px-1.5 h-8 gap-0.5 text-[var(--tp-ink-muted)]"
           >
-            <RotateCcw size={14} strokeWidth={2} />
-            <span class="tp-tabular text-[10px] font-semibold">{prefs.skipBackSec}</span>
+            <RotateCcw size={13} strokeWidth={2} />
+            <span class="tp-mono text-[10px] font-semibold">{prefs.skipBackSec}</span>
           </button>
 
           <button
@@ -242,12 +272,23 @@ export function PlayerBar() {
           <button
             type="button"
             disabled={!track}
+            onClick={stopPlayback}
+            aria-label={dict.player.stop}
+            title={dict.player.stop}
+            class="tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)]"
+          >
+            <Square size={12} fill="currentColor" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!track}
             onClick={() => seekRelative(prefs.skipForwardSec)}
             aria-label={interpolate(dict.player.skipForward, { sec: prefs.skipForwardSec })}
-            class="tp-icon-btn px-2 h-8 gap-0.5 text-[var(--tp-ink-muted)]"
+            class="tp-icon-btn px-1.5 h-8 gap-0.5 text-[var(--tp-ink-muted)]"
           >
-            <span class="tp-tabular text-[10px] font-semibold">{prefs.skipForwardSec}</span>
-            <RotateCw size={14} strokeWidth={2} />
+            <span class="tp-mono text-[10px] font-semibold">{prefs.skipForwardSec}</span>
+            <RotateCw size={13} strokeWidth={2} />
           </button>
 
           <button
@@ -257,7 +298,7 @@ export function PlayerBar() {
             aria-label={dict.player.next}
             class="tp-icon-btn w-8 h-8"
           >
-            <SkipForward size={16} strokeWidth={2} />
+            <SkipForward size={15} strokeWidth={2} />
           </button>
 
           <button
@@ -265,42 +306,42 @@ export function PlayerBar() {
             disabled={!track}
             onClick={() => void cycleRepeatModeAction()}
             aria-label={repeatLabel}
-            title={`${repeatLabel} [R]`}
-            class={`tp-icon-btn w-8 h-8 ${
+            title={repeatLabel}
+            class={`tp-icon-btn w-7 h-7 ${
               prefs.repeatMode !== 'off'
                 ? 'text-[var(--tp-accent)]'
                 : 'text-[var(--tp-ink-muted)]'
             }`}
           >
             {prefs.repeatMode === 'one' ? (
-              <Repeat1 size={15} strokeWidth={2} />
+              <Repeat1 size={14} strokeWidth={2} />
             ) : (
-              <Repeat size={15} strokeWidth={2} />
+              <Repeat size={14} strokeWidth={2} />
             )}
           </button>
         </div>
 
         <div class="w-full flex items-center gap-2.5">
-          <span class="tp-tabular text-[11px] text-[var(--tp-ink-muted)] w-11 text-right">
+          <span class="tp-mono text-[11px] text-[var(--tp-ink-muted)] w-12 text-right">
             {formatDuration(elapsed)}
           </span>
-          <Slider
-            value={elapsed}
-            min={0}
-            max={Math.max(1, duration)}
-            step={0.5}
-            disabled={!track || duration <= 0}
-            ariaLabel="Playback position"
-            onValueChange={seekTo}
+          <SeekTimelineBar
+            track={track}
+            currentTimeSec={elapsed}
+            durationSec={duration}
+            bookmarks={bookmarks}
+            chapters={track?.chapters ?? []}
+            onSeek={seekTo}
+            compact
           />
-          <span class="tp-tabular text-[11px] text-[var(--tp-ink-muted)] w-11">
+          <span class="tp-mono text-[11px] text-[var(--tp-ink-muted)] w-12">
             {formatDuration(duration)}
           </span>
         </div>
       </div>
 
-      {/* Right: Speed, Bookmark, Sleep Timer, Volume, Now Playing Drawer */}
-      <div class="col-span-3 flex items-center justify-end gap-1.5">
+      {/* Right: Speed (0.25x-4x), Bookmark, Sleep, Cast, Inspector, Volume (0-200%), Now Playing */}
+      <div class="col-span-4 lg:col-span-3 flex items-center justify-end gap-1">
         {/* Speed Popover */}
         <PopoverRoot>
           <PopoverTrigger asChild>
@@ -308,7 +349,7 @@ export function PlayerBar() {
               type="button"
               disabled={!track}
               data-active={Math.abs(rate - 1) > 0.01 ? 'true' : 'false'}
-              class="tp-btn px-2 py-1 text-[11px] tp-tabular"
+              class="tp-btn px-2 py-1 text-[11px] tp-mono"
               title={dict.player.speed}
             >
               {formatSpeed(rate)}
@@ -319,18 +360,18 @@ export function PlayerBar() {
               side="top"
               align="end"
               sideOffset={8}
-              className="z-50 w-44 rounded-xl border border-[var(--tp-border)] bg-[var(--tp-surface)] p-2 shadow-lg space-y-2"
+              className="z-50 w-52 tp-card p-2.5 shadow-lg space-y-2"
             >
               <div class="flex items-center justify-between text-xs px-1">
                 <span class="font-medium">{dict.player.speed}</span>
-                <span class="tp-tabular font-semibold text-[var(--tp-accent)]">
+                <span class="tp-mono font-semibold text-[var(--tp-accent)]">
                   {formatSpeed(rate)}
                 </span>
               </div>
               <Slider
                 value={rate}
-                min={0.5}
-                max={3}
+                min={0.25}
+                max={4}
                 step={0.05}
                 ariaLabel={dict.player.speed}
                 onValueChange={setSpeed}
@@ -342,7 +383,7 @@ export function PlayerBar() {
                     type="button"
                     data-active={Math.abs(rate - opt) < 0.01 ? 'true' : 'false'}
                     onClick={() => setSpeed(opt)}
-                    class="tp-btn py-1 text-[10px] tp-tabular"
+                    class="tp-btn py-1 text-[10px] tp-mono"
                   >
                     {opt}x
                   </button>
@@ -357,10 +398,10 @@ export function PlayerBar() {
           disabled={!track}
           onClick={() => void pinBookmarkNow()}
           aria-label={dict.player.bookmark}
-          title={`${dict.player.bookmark} [B]`}
-          class="tp-icon-btn w-8 h-8 text-[var(--tp-ink-muted)] hover:text-[var(--tp-accent)]"
+          title={dict.player.bookmark}
+          class="tp-icon-btn w-7 h-7 text-[var(--tp-ink-muted)] hover:text-[var(--tp-accent)]"
         >
-          <Bookmark size={15} strokeWidth={2} />
+          <Bookmark size={14} strokeWidth={2} />
         </button>
 
         {/* Sleep Timer Popover */}
@@ -368,14 +409,14 @@ export function PlayerBar() {
           <PopoverTrigger asChild>
             <button
               type="button"
-              class={`tp-icon-btn px-1.5 h-8 gap-1 text-[11px] tp-tabular ${
+              class={`tp-icon-btn px-1 h-7 gap-1 text-[10px] tp-mono ${
                 sleepMode !== 'off'
                   ? 'text-[var(--tp-accent)] font-semibold'
                   : 'text-[var(--tp-ink-muted)]'
               }`}
               title={dict.player.sleepTimer}
             >
-              <Timer size={15} strokeWidth={2} />
+              <Timer size={14} strokeWidth={2} />
               {sleepMode !== 'off' && sleepMode !== 'end-of-track' && (
                 <span>{formatDuration(sleepRemaining)}</span>
               )}
@@ -386,7 +427,7 @@ export function PlayerBar() {
               side="top"
               align="end"
               sideOffset={8}
-              className="z-50 w-44 rounded-xl border border-[var(--tp-border)] bg-[var(--tp-surface)] p-1.5 shadow-lg text-xs"
+              className="z-50 w-44 tp-card p-1.5 shadow-lg text-xs"
             >
               {sleepOptions.map((opt) => (
                 <button
@@ -415,13 +456,37 @@ export function PlayerBar() {
           </PopoverPortal>
         </PopoverRoot>
 
-        {/* Volume */}
-        <div class="hidden lg:flex items-center gap-1.5 w-24">
+        <button
+          type="button"
+          disabled={!track}
+          onClick={() => void promptCastAction()}
+          aria-label={dict.stream.cast}
+          title={dict.stream.cast}
+          class="hidden xl:inline-flex tp-icon-btn w-7 h-7 text-[var(--tp-ink-muted)]"
+        >
+          <Cast size={14} strokeWidth={2} />
+        </button>
+
+        <button
+          type="button"
+          disabled={!track}
+          onClick={() => {
+            codecInspectorOpenSignal.value = true;
+          }}
+          aria-label={dict.inspector.title}
+          title={dict.inspector.title}
+          class="hidden lg:inline-flex tp-icon-btn w-7 h-7 text-[var(--tp-ink-muted)]"
+        >
+          <Info size={14} strokeWidth={2} />
+        </button>
+
+        {/* Volume 0% - 200% Boost */}
+        <div class="hidden lg:flex items-center gap-1.5 w-28">
           <button
             type="button"
             onClick={() => void toggleMuteAction()}
             aria-label={dict.player.mute}
-            title={`${dict.player.mute} [M]`}
+            title={`${Math.round(prefs.volume * 100)}%`}
             class="tp-icon-btn w-7 h-7 text-[var(--tp-ink-muted)] shrink-0"
           >
             {prefs.volume <= 0.01 ? <VolumeX size={14} /> : <Volume2 size={14} />}
@@ -429,11 +494,18 @@ export function PlayerBar() {
           <Slider
             value={prefs.volume}
             min={0}
-            max={1}
-            step={0.02}
+            max={2}
+            step={0.05}
             ariaLabel={dict.player.volume}
             onValueChange={(v) => void setVolumeAction(v)}
           />
+          <span
+            class={`tp-mono text-[10px] w-8 text-right shrink-0 ${
+              prefs.volume > 1.02 ? 'text-[var(--tp-accent)] font-semibold' : 'text-[var(--tp-ink-muted)]'
+            }`}
+          >
+            {Math.round(prefs.volume * 100)}%
+          </span>
         </div>
 
         {/* Toggle Now Playing Drawer */}

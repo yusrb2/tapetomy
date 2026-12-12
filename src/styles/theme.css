@@ -1,30 +1,6 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: "Bricolage Grotesque";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/fonts/bricolage-grotesque-latin-500-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Bricolage Grotesque";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/fonts/bricolage-grotesque-latin-600-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Bricolage Grotesque";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("/fonts/bricolage-grotesque-latin-700-normal.woff2") format("woff2");
-}
-
-@font-face {
   font-family: "DM Sans";
   font-style: normal;
   font-weight: 400;
@@ -80,54 +56,51 @@
   src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
 }
 
+/* Mid-Century Modern 1950s — Braun Ivory & Walnut */
 :root,
 [data-theme="light"] {
-  --tp-bg: #f3ede2;
-  --tp-surface: #fbf8f2;
-  --tp-surface-muted: #eae2d3;
-  --tp-surface-hover: #e2d8c5;
-  --tp-border: #cfc4b0;
-  --tp-border-strong: #25221e;
-  --tp-ink: #1b1917;
-  --tp-ink-muted: #635b50;
-  --tp-accent: #c94a2a;
-  --tp-accent-hover: #ac3a1e;
-  --tp-accent-soft: rgba(201, 74, 42, 0.12);
-  --tp-accent-ink: #fbf8f2;
-  --tp-danger: #c9362b;
-  --tp-danger-soft: rgba(201, 54, 43, 0.12);
-  --tp-wave: #c7bba6;
-  --tp-tape: rgba(226, 207, 165, 0.72);
-  --tp-tape-border: rgba(154, 134, 96, 0.34);
-  --tp-stamp-bg: #ebe3d5;
-  --tp-paper-shadow: 0 2px 5px rgba(27, 25, 23, 0.06), 3px 4px 0 rgba(27, 25, 23, 0.09);
-  --tp-paper-shadow-lg: 0 6px 14px rgba(27, 25, 23, 0.09), 4px 6px 0 rgba(27, 25, 23, 0.12);
-  --tp-dot-ink: rgba(99, 91, 80, 0.12);
+  --tp-bg: #f6f2ea;
+  --tp-surface: #fcfbf8;
+  --tp-surface-muted: #ece5d8;
+  --tp-surface-hover: #e3dac9;
+  --tp-border: #d7cec0;
+  --tp-border-strong: #9f9484;
+  --tp-ink: #1d1b18;
+  --tp-ink-muted: #6b6358;
+  --tp-accent: #d14d28;
+  --tp-accent-hover: #b63d1b;
+  --tp-accent-soft: rgba(209, 77, 40, 0.11);
+  --tp-accent-ink: #fcfbf8;
+  --tp-teal: #2e6f68;
+  --tp-teal-soft: rgba(46, 111, 104, 0.12);
+  --tp-danger: #c6362c;
+  --tp-danger-soft: rgba(198, 54, 44, 0.11);
+  --tp-wave: #c7bdb0;
+  --tp-card-shadow: 0 1px 2px rgba(29, 27, 24, 0.05), 0 4px 12px rgba(29, 27, 24, 0.04);
+  --tp-card-shadow-hover: 0 3px 10px rgba(29, 27, 24, 0.09);
   --tp-keyboard-offset: 0px;
 }
 
 [data-theme="dark"] {
   --tp-bg: #151412;
   --tp-surface: #1e1c19;
-  --tp-surface-muted: #282521;
-  --tp-surface-hover: #332f29;
-  --tp-border: #36312a;
-  --tp-border-strong: #5c5347;
-  --tp-ink: #f3ede2;
-  --tp-ink-muted: #a89f91;
+  --tp-surface-muted: #272420;
+  --tp-surface-hover: #322e28;
+  --tp-border: #35312b;
+  --tp-border-strong: #575046;
+  --tp-ink: #f4efe6;
+  --tp-ink-muted: #a69d90;
   --tp-accent: #e86a4a;
-  --tp-accent-hover: #f27e60;
-  --tp-accent-soft: rgba(232, 106, 74, 0.16);
+  --tp-accent-hover: #f27f61;
+  --tp-accent-soft: rgba(232, 106, 74, 0.15);
   --tp-accent-ink: #151412;
+  --tp-teal: #57a99f;
+  --tp-teal-soft: rgba(87, 169, 159, 0.16);
   --tp-danger: #f87171;
   --tp-danger-soft: rgba(248, 113, 113, 0.16);
-  --tp-wave: #48423a;
-  --tp-tape: rgba(198, 174, 128, 0.28);
-  --tp-tape-border: rgba(224, 203, 162, 0.22);
-  --tp-stamp-bg: #2a2621;
-  --tp-paper-shadow: 0 3px 8px rgba(0, 0, 0, 0.28), 3px 4px 0 rgba(0, 0, 0, 0.34);
-  --tp-paper-shadow-lg: 0 8px 18px rgba(0, 0, 0, 0.4), 4px 6px 0 rgba(0, 0, 0, 0.44);
-  --tp-dot-ink: rgba(243, 237, 226, 0.07);
+  --tp-wave: #49433b;
+  --tp-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  --tp-card-shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.36);
   --tp-keyboard-offset: 0px;
 }
 
@@ -140,10 +113,6 @@ body {
   margin: 0;
   padding: 0;
   background-color: var(--tp-bg);
-  background-image:
-    radial-gradient(var(--tp-dot-ink) 1px, transparent 1px),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='0.032'/%3E%3C/svg%3E");
-  background-size: 20px 20px, 160px 160px;
   color: var(--tp-ink);
   font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.5;
@@ -158,123 +127,52 @@ a {
 }
 
 .tp-display {
-  font-family: "Bricolage Grotesque", "DM Sans", sans-serif;
-  letter-spacing: -0.025em;
+  font-family: "DM Sans", -apple-system, sans-serif;
+  letter-spacing: -0.02em;
 }
 
-.tp-mono {
-  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  font-variant-numeric: tabular-nums;
-}
-
+.tp-mono,
 .tp-tabular {
   font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
 }
 
-/* Lifted paper cutout card */
-.tp-cutout {
+/* Clean Mid-Century Hardware Surface */
+.tp-card {
   background-color: var(--tp-surface);
   border: 1px solid var(--tp-border);
-  box-shadow: var(--tp-paper-shadow);
+  box-shadow: var(--tp-card-shadow);
   border-radius: 0.75rem;
 }
 
-.tp-cutout-interactive {
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 180ms ease;
+.tp-card-interactive {
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
 }
 
-.tp-cutout-interactive:hover {
+.tp-card-interactive:hover {
   border-color: var(--tp-border-strong);
-  box-shadow: var(--tp-paper-shadow-lg);
+  box-shadow: var(--tp-card-shadow-hover);
 }
 
-.tp-cutout-interactive:active {
-  transform: rotate(0deg) scale(0.985);
-  box-shadow: var(--tp-paper-shadow);
+.tp-card-interactive:active {
+  transform: scale(0.988);
 }
 
-/* Subtle collage angles that straighten on hover */
-.tp-tilt-l {
-  transform: rotate(-1deg);
-}
-.tp-tilt-r {
-  transform: rotate(0.9deg);
-}
-.tp-tilt-xs {
-  transform: rotate(-0.5deg);
-}
-.tp-tilt-xr {
-  transform: rotate(0.5deg);
-}
-
-.tp-tilt-l,
-.tp-tilt-r,
-.tp-tilt-xs,
-.tp-tilt-xr {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 180ms ease;
-}
-
-.tp-tilt-l:hover,
-.tp-tilt-r:hover,
-.tp-tilt-xs:hover,
-.tp-tilt-xr:hover,
-.tp-tilt-l:focus-within,
-.tp-tilt-r:focus-within,
-.tp-tilt-xs:focus-within,
-.tp-tilt-xr:focus-within {
-  transform: rotate(0deg) translateY(-2px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tp-tilt-l,
-  .tp-tilt-r,
-  .tp-tilt-xs,
-  .tp-tilt-xr {
-    transform: none;
-  }
-  .tp-tilt-l:hover,
-  .tp-tilt-r:hover,
-  .tp-tilt-xs:hover,
-  .tp-tilt-xr:hover {
-    transform: none;
-  }
-}
-
-/* Translucent paper masking tape accent */
-.tp-tape-strip {
-  pointer-events: none;
-  background-color: var(--tp-tape);
-  border-top: 1px solid var(--tp-tape-border);
-  border-bottom: 1px solid var(--tp-tape-border);
-  backdrop-filter: blur(1px);
-  clip-path: polygon(2% 8%, 98% 0%, 100% 92%, 0% 100%);
-}
-
-/* Archival mono catalog / stamp badge */
-.tp-stamp {
+/* Clean 1950s Hi-Fi badge */
+.tp-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.125rem 0.45rem;
-  border-radius: 0.25rem;
-  border: 1px dashed var(--tp-border-strong);
-  background-color: var(--tp-stamp-bg);
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--tp-border);
+  background-color: var(--tp-surface-muted);
   color: var(--tp-ink-muted);
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-size: 0.65rem;
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-/* Matte polaroid / record sleeve frame */
-.tp-polaroid {
-  background-color: var(--tp-surface);
-  border: 1px solid var(--tp-border);
-  padding: 0.5rem 0.5rem 1.25rem;
-  border-radius: 0.5rem;
-  box-shadow: var(--tp-paper-shadow-lg);
 }
 
 .tp-icon-btn {
@@ -294,7 +192,7 @@ a {
 }
 
 .tp-icon-btn:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .tp-icon-btn:disabled {
@@ -347,8 +245,8 @@ a {
   color: var(--tp-accent-ink);
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(27, 25, 23, 0.14);
-  transition: background-color 150ms ease, transform 90ms ease, box-shadow 150ms ease;
+  box-shadow: 0 1px 2px rgba(29, 27, 24, 0.14);
+  transition: background-color 150ms ease, transform 90ms ease;
 }
 
 .tp-btn-primary:hover:not(:disabled) {
@@ -356,7 +254,7 @@ a {
 }
 
 .tp-btn-primary:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 .tp-btn-primary:disabled {
@@ -396,7 +294,7 @@ a {
 @keyframes tp-sheet-up {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(20px);
   }
   to {
     opacity: 1;
@@ -405,7 +303,7 @@ a {
 }
 
 .tp-sheet-enter {
-  animation: tp-sheet-up 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: tp-sheet-up 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (min-width: 768px) {

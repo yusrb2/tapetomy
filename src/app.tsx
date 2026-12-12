@@ -2,16 +2,19 @@ import {
   Bookmark,
   FolderPlus,
   ListMusic,
+  ListPlus,
   Moon,
   Music,
   Pause,
   Play,
   Plus,
+  Radio,
   Settings,
   Sun,
   Upload,
 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CodecInspectorModal } from './components/CodecInspectorModal';
 import { CoverArt } from './components/CoverArt';
 import { LibraryView } from './components/LibraryView';
 import { NowPlayingPanel } from './components/NowPlayingPanel';
@@ -19,6 +22,8 @@ import { PlayerBar } from './components/PlayerBar';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
+import { StreamDialog } from './components/StreamDialog';
+import { TagEditorModal } from './components/TagEditorModal';
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from './components/ui/Popover';
 import { localeSignal, t } from './i18n';
 import { initMobileViewport } from './platform/mobileViewport';
@@ -28,7 +33,7 @@ import {
   activeViewSignal,
   currentTimeSecSignal,
   durationSecSignal,
-  importAudioFiles,
+  importMediaFiles,
   initStore,
   mobileTabSignal,
   nowPlayingOpenSignal,
@@ -38,6 +43,7 @@ import {
   resolveTheme,
   setLocalePreference,
   settingsOpenSignal,
+  streamDialogOpenSignal,
   toastMessageSignal,
   togglePlayPause,
   toggleThemeQuick,
@@ -45,7 +51,9 @@ import {
 import type { MobileMainTab } from './types/domain';
 import { formatDuration } from './utils/formatters';
 
-const ACCEPTED_AUDIO = '.mp3,.m4a,.m4b,.aac,.ogg,.opus,.flac,.wav,.webm,audio/*';
+const ACCEPTED_MEDIA =
+  '.mp3,.m4a,.m4b,.aac,.ogg,.opus,.flac,.wav,.weba,.mp4,.mkv,.webm,.mov,.avi,.m4v,.ogv,.3gp,.ts,.m3u,.m3u8,.pls,.srt,.vtt,.ass,.ssa,audio/*,video/*';
+const ACCEPTED_PLAYLISTS = '.m3u,.m3u8,.pls';
 
 export function App() {
   const dict = t.value;
@@ -60,6 +68,7 @@ export function App() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const playlistInputRef = useRef<HTMLInputElement>(null);
   const [importMenuOpen, setImportMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -85,10 +94,17 @@ export function App() {
     }
   };
 
+  const openPlaylistPicker = () => {
+    if (playlistInputRef.current) {
+      playlistInputRef.current.value = '';
+      playlistInputRef.current.click();
+    }
+  };
+
   const handleFilesSelected = (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
     if (input.files && input.files.length > 0) {
-      void importAudioFiles(input.files);
+      void importMediaFiles(input.files);
     }
   };
 
@@ -118,12 +134,12 @@ export function App() {
 
   return (
     <div class="min-h-screen md:h-screen flex flex-col md:overflow-hidden">
-      {/* Hidden File & Folder Pickers */}
+      {/* Hidden Media, Folder & Playlist Pickers */}
       <input
         ref={fileInputRef}
         type="file"
         multiple
-        accept={ACCEPTED_AUDIO}
+        accept={ACCEPTED_MEDIA}
         onChange={handleFilesSelected}
         class="hidden"
         aria-hidden="true"
@@ -138,22 +154,35 @@ export function App() {
         class="hidden"
         aria-hidden="true"
       />
+      <input
+        ref={playlistInputRef}
+        type="file"
+        multiple
+        accept={ACCEPTED_PLAYLISTS}
+        onChange={handleFilesSelected}
+        class="hidden"
+        aria-hidden="true"
+      />
 
       {/* Main Workspace Row */}
       <div class="flex-1 flex min-h-0">
         {/* Desktop Sidebar */}
-        <Sidebar onImportFiles={openFilePicker} onImportFolder={openFolderPicker} />
+        <Sidebar
+          onImportFiles={openFilePicker}
+          onImportFolder={openFolderPicker}
+          onImportPlaylist={openPlaylistPicker}
+        />
 
         {/* Center Main Column */}
         <div class="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Top Bar */}
-          <header class="tp-safe-top shrink-0 border-b border-[var(--tp-border)] bg-[var(--tp-surface)]/92 backdrop-blur-sm sticky top-0 z-20">
+          <header class="tp-safe-top shrink-0 border-b border-[var(--tp-border)] bg-[var(--tp-surface)]/95 backdrop-blur-sm sticky top-0 z-20">
             <div class="h-14 px-3.5 sm:px-6 flex items-center justify-between md:justify-end gap-2">
               <div class="flex md:hidden items-center gap-2 min-w-0">
                 <img
                   src="/favicon.svg"
                   alt=""
-                  class="w-7 h-7 rounded-md shrink-0 border border-[var(--tp-border)]"
+                  class="w-7 h-7 rounded-lg shrink-0 border border-[var(--tp-border)]"
                 />
                 <span class="tp-display text-base font-bold truncate">{dict.app.name}</span>
               </div>
@@ -177,7 +206,7 @@ export function App() {
                         side="bottom"
                         align="end"
                         sideOffset={8}
-                        className="z-50 w-48 tp-cutout p-1.5 text-xs"
+                        className="z-50 w-52 tp-card p-1.5 text-xs shadow-lg"
                       >
                         <button
                           type="button"
@@ -200,6 +229,28 @@ export function App() {
                         >
                           <FolderPlus size={14} strokeWidth={2} class="text-[var(--tp-ink-muted)]" />
                           <span>{dict.nav.importFolder}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setImportMenuOpen(false);
+                            openPlaylistPicker();
+                          }}
+                          class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer font-medium"
+                        >
+                          <ListPlus size={14} strokeWidth={2} class="text-[var(--tp-ink-muted)]" />
+                          <span>{dict.nav.importPlaylist}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setImportMenuOpen(false);
+                            streamDialogOpenSignal.value = true;
+                          }}
+                          class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left bg-transparent border-0 text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] cursor-pointer font-medium"
+                        >
+                          <Radio size={14} strokeWidth={2} class="text-[var(--tp-teal)]" />
+                          <span>{dict.nav.addStream}</span>
                         </button>
                       </PopoverContent>
                     </PopoverPortal>
@@ -265,11 +316,12 @@ export function App() {
             </div>
           </header>
 
-          {/* Scrollable Library / Playlists / Bookmarks */}
+          {/* Scrollable Media Library / Playlists / Bookmarks */}
           <main class="flex-1 overflow-y-auto tp-mobile-scroll-pad">
             <LibraryView
               onImportFiles={openFilePicker}
               onImportFolder={openFolderPicker}
+              onImportPlaylist={openPlaylistPicker}
               mobilePlaylistsMode={mobileTab === 'playlists'}
             />
           </main>
@@ -282,68 +334,66 @@ export function App() {
       {/* Desktop Persistent Bottom Player Bar */}
       <PlayerBar />
 
-      {/* Mobile Floating Taped Collage Ticket Mini-Player */}
+      {/* Mobile Floating Mini-Player */}
       {activeTrack && (
         <div class="md:hidden fixed left-3 right-3 tp-mobile-mini-pos z-30">
-          <div class="tp-cutout relative">
-            <span class="tp-tape-strip absolute -top-1.5 left-5 w-10 h-3 -rotate-2 z-10" />
-            <div class="rounded-xl overflow-hidden">
-              <div class="px-3 py-2 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    nowPlayingOpenSignal.value = true;
-                  }}
-                  class="flex items-center gap-2.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
-                >
-                  <CoverArt
-                    title={activeTrack.title}
-                    artworkDataUrl={activeTrack.artworkDataUrl}
-                    size="xs"
-                  />
-                  <div class="min-w-0 flex-1">
-                    <p class="tp-display text-xs font-bold truncate">{activeTrack.title}</p>
-                    <p class="text-[11px] text-[var(--tp-ink-muted)] tp-mono truncate">
-                      {formatDuration(elapsed)} / {formatDuration(duration)}
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void pinBookmarkNow()}
-                  aria-label={dict.player.bookmark}
-                  title={dict.player.bookmark}
-                  class="tp-icon-btn w-9 h-9 text-[var(--tp-ink-muted)] hover:text-[var(--tp-accent)] shrink-0"
-                >
-                  <Bookmark size={16} strokeWidth={2} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void togglePlayPause()}
-                  aria-label={isPlaying ? dict.player.pause : dict.player.play}
-                  class="tp-btn-primary w-10 h-10 rounded-full shrink-0"
-                >
-                  {isPlaying ? (
-                    <Pause size={16} fill="currentColor" />
-                  ) : (
-                    <Play size={16} fill="currentColor" class="ml-0.5" />
-                  )}
-                </button>
-              </div>
-              <div class="h-1 w-full bg-[var(--tp-surface-muted)]">
-                <div
-                  class="h-full bg-[var(--tp-accent)] transition-all duration-150"
-                  style={{ width: `${miniProgressPct}%` }}
+          <div class="tp-card rounded-xl overflow-hidden">
+            <div class="px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  nowPlayingOpenSignal.value = true;
+                }}
+                class="flex items-center gap-2.5 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
+              >
+                <CoverArt
+                  title={activeTrack.title}
+                  artworkDataUrl={activeTrack.artworkDataUrl}
+                  size="xs"
+                  mediaKind={activeTrack.mediaKind}
                 />
-              </div>
+                <div class="min-w-0 flex-1">
+                  <p class="tp-display text-xs font-bold truncate">{activeTrack.title}</p>
+                  <p class="text-[11px] text-[var(--tp-ink-muted)] tp-mono truncate">
+                    {formatDuration(elapsed)} / {formatDuration(duration)}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void pinBookmarkNow()}
+                aria-label={dict.player.bookmark}
+                title={dict.player.bookmark}
+                class="tp-icon-btn w-9 h-9 text-[var(--tp-ink-muted)] hover:text-[var(--tp-accent)] shrink-0"
+              >
+                <Bookmark size={16} strokeWidth={2} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void togglePlayPause()}
+                aria-label={isPlaying ? dict.player.pause : dict.player.play}
+                class="tp-btn-primary w-10 h-10 rounded-full shrink-0"
+              >
+                {isPlaying ? (
+                  <Pause size={16} fill="currentColor" />
+                ) : (
+                  <Play size={16} fill="currentColor" class="ml-0.5" />
+                )}
+              </button>
+            </div>
+            <div class="h-1 w-full bg-[var(--tp-surface-muted)]">
+              <div
+                class="h-full bg-[var(--tp-accent)] transition-all duration-150"
+                style={{ width: `${miniProgressPct}%` }}
+              />
             </div>
           </div>
         </div>
       )}
 
-      {/* Scrapbook Tab-Strip Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation */}
       <nav
         class="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--tp-border)] bg-[var(--tp-surface)]/95 backdrop-blur-md tp-safe-bottom-nav px-3 pt-1.5"
         aria-label="Mobile Navigation"
@@ -389,6 +439,9 @@ export function App() {
       )}
 
       <SettingsModal />
+      <TagEditorModal />
+      <CodecInspectorModal />
+      <StreamDialog />
       <PwaUpdateBanner />
     </div>
   );

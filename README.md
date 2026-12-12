@@ -1,35 +1,45 @@
 # Tapetomy
 
-Offline-first local audio, podcast, and audiobook player for Android and the web (`com.tapetomy.player`).
+Lightweight, offline-first cross-platform Audio & Video Media Player for Android (Capacitor 8) and the Web (`com.tapetomy.player`), styled with a clean Mid-Century Modern 1950s ("Braun Ivory & Walnut") interface.
 
-## Features
+## Core Architecture & Libraries
 
-- **Library & Playlists:** Import individual files or entire folders (`MP3`, `M4A`, `OGG`, `OPUS`, `FLAC`, `WAV`), search and sort tracks, mark favorites, resume from **Continue Listening**, and organize custom playlists locally in `IndexedDB`.
-- **Metadata & Waveform Scrubbing:** Extracts embedded tags and cover art via `music-metadata` and renders interactive audio waveforms via `WaveSurfer.js`.
-- **Playback & Queue Tools:** Shuffle, Repeat (`Off` / `All` / `One`), Play Next, Add to Queue, **Smart Auto-Rewind** after pausing, **A–B Loop**, customizable skip intervals, variable speed (`0.5x–3.0x`), **Sleep Timer** (`+5 min` extend & smooth fade-out), Media Session lock-screen controls, and Screen `WakeLock`.
-- **Audio Processing:** **5-Band Graphic Equalizer** (`60 Hz`, `230 Hz`, `910 Hz`, `3.6 kHz`, `14 kHz`) with presets (`Normal`, `Podcast`, `Bass Boost`, `Vocal`, `Acoustic`, `Late Night`), **Trim Silence** (`Off` / `Mild` / `Strong`), and **Voice Boost** (`DynamicsCompressorNode`).
-- **Synced `.lrc` Lyrics & Timestamp Notes:** Attach `.lrc` files for auto-highlighted, click-to-seek lyrics or transcripts, pin timestamp bookmarks with inline notes, and export `.md`, `.txt`, or `.json` backups.
-- **Offline PWA & Bilingual (`ID / EN`):** Built with Radix UI primitives, bundled offline `Inter` fonts, and Light / Dark / System themes.
+- **UI & Reactive State:** Preact 10, `@preact/signals`, TypeScript (strict), Tailwind CSS v4, Radix UI (`dialog`, `popover`, `slider`, `switch`, `tabs`), and `lucide-preact`.
+- **Media Engine (`src/audio/playerEngine.ts`):** Unified `<video playsInline>` element routed through a Web Audio DSP chain (`5-band BiquadFilter EQ` → `DynamicsCompressorNode` soft limiter / Voice Boost → `GainNode` `0%–200%` → `DelayNode` `0–2000ms` audio sync → `AnalyserNode` `fftSize=128` for visualizer & silence trimming).
+- **Network Streaming (`hls.js/dist/hls.light.min.js`):** Dynamically lazy-loaded HLS Light build for `.m3u8` adaptive streams alongside HTTP/HTTPS direct URLs and `RemotePlayback` casting.
+- **Worker Metadata & Zero-OOM Storage (`src/audio/metadata.worker.ts`, `src/audio/runtimeMedia.ts`, `src/db/`):** `music-metadata` (ESM) + `OffscreenCanvas` cover compression (`<= 400×400` WebP/JPEG) run in a dedicated Web Worker. Video files and large blobs stay in session RAM / `FileSystemFileHandle` rather than copying huge blobs into `IndexedDB` (`tapetomy-db` v2).
+- **Video Pipeline (`src/components/VideoStage.tsx`, `src/components/SeekTimelineBar.tsx`):** GPU-accelerated CSS filters (`brightness`, `contrast`, `saturate`, `hue-rotate`), lazy SVG `<feComponentTransfer>` Gamma filter (attached only when `gamma !== 1.0`), Rotate/Flip, Aspect Ratio & Zoom (`fit`, `16:9`, `4:3`, `21:9`, `fill`, `zoom`), optional Deinterlacing, Picture-in-Picture, Fullscreen auto-hiding OSD, PNG original-resolution Snapshots, low-res `160px` throttled thumbnail hover preview, and `.srt` / `.ass` / `.vtt` subtitle parser with customization & delay sync.
+- **Playlists & Library (`src/utils/playlistFormats.ts`, `src/components/LibraryView.tsx`):** `.m3u` / `.pls` import & export, playlist track reordering, auto-grouping (`Artist`, `Album`, `Genre`, `Year`, `Folder`), ID3/metadata editor, chapter navigation, timestamp bookmarks, and `.md`/`.txt`/`.json` export.
 
-## Keyboard Shortcuts (Desktop)
+## Project Structure
 
-| Key | Action |
-| --- | --- |
-| `Space` | Play / Pause |
-| `ArrowLeft` / `ArrowRight` | Skip back / forward |
-| `B` | Pin timestamp bookmark |
-| `L` | Cycle A–B Loop (`Set A` → `Set B` → `Clear`) |
-| `S` | Toggle Shuffle |
-| `R` | Cycle Repeat (`Off` → `All` → `One`) |
-| `M` | Mute / Unmute |
-| `[` / `]` | Decrease / Increase playback speed |
+```text
+tapetomy/
+├── public/                 # Offline DM Sans & IBM Plex Mono .woff2 fonts, PWA icons
+├── src/
+│   ├── audio/              # playerEngine.ts, metadata.worker.ts, metadata.ts, runtimeMedia.ts, subtitleParser.ts, lrcParser.ts
+│   ├── components/         # VideoStage.tsx, AudioVisualizer.tsx, SeekTimelineBar.tsx, WaveSurferBar.tsx, LibraryView.tsx, NowPlayingPanel.tsx, PlayerBar.tsx, Sidebar.tsx, TagEditorModal.tsx, CodecInspectorModal.tsx, StreamDialog.tsx, SettingsModal.tsx
+│   ├── db/                 # schema.ts (tapetomy-db v2), repository.ts
+│   ├── i18n/               # Signal-based ID/EN dictionaries
+│   ├── platform/           # Capacitor 8 StatusBar/Keyboard & Workbox PWA bridge
+│   ├── state/              # Global signals & playback/library actions
+│   ├── styles/             # theme.css (1950s Ivory & Walnut Light/Dark tokens)
+│   ├── types/              # Domain TypeScript contracts
+│   └── utils/              # formatters.ts, playlistFormats.ts
+├── tests/                  # Vitest suite (storage, audio, parsers, formatters, i18n)
+└── android/                # Capacitor 8 Android APK project
+```
+
+## Platform Notes (WebView / Android APK)
+
+Because Tapetomy targets Capacitor 8 Android WebView and standard browsers without bundling a native `libmpv`/`FFmpeg` binary, raw socket protocols (`RTSP`, `SMB`, `DLNA`) and OS-level Always-on-Top windows outside Picture-in-Picture are unavailable unless paired with a custom native Android/Electron bridge.
 
 ## Development & Build
 
 ```bash
 npm install
 npm run dev         # Start Vite dev server
-npm run typecheck   # TypeScript check
+npm run typecheck   # Strict TypeScript check
 npm test            # Run Vitest unit tests
 npm run build       # Typecheck + production PWA bundle (dist/)
 npm run cap:sync    # Build web bundle and sync Capacitor Android (android/)

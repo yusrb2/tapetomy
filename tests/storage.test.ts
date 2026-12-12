@@ -21,6 +21,7 @@ import {
   removeTrack,
   removeTrackFromPlaylist,
   renamePlaylist,
+  reorderPlaylistTracks,
   savePreferences,
   serializeBackupJson,
   setPreference,
@@ -205,5 +206,45 @@ describe('IndexedDB library, playlists, bookmarks & preferences repository', () 
 
     await expect(importBackupJson('not json')).rejects.toThrow();
     await expect(importBackupJson('{"app":"other","schemaVersion":1}')).rejects.toThrow();
+  });
+
+  it('omits large/video blobs in IndexedDB to prevent OOM, supports 200% boost & playlist reordering', async () => {
+    const vid = await addTrack({
+      title: '4K Documentary',
+      mediaKind: 'video',
+      durationSec: 3600,
+      fileSize: 250_000_000,
+      mimeType: 'video/mp4',
+      genre: 'Documentary',
+      year: 2025,
+      peaks: [0.3],
+      blob: new Blob(['video-bytes'], { type: 'video/mp4' }),
+    });
+    const storedVid = await getTrack(vid.id);
+    expect(storedVid?.blob).toBeNull();
+    expect(storedVid?.mediaKind).toBe('video');
+
+    const a1 = await addTrack({
+      title: 'Small Track',
+      mediaKind: 'audio',
+      durationSec: 120,
+      fileSize: 1024,
+      mimeType: 'audio/mpeg',
+      peaks: [0.5],
+      blob: makeAudioBlob('small'),
+    });
+    const storedAudio = await getTrack(a1.id);
+    expect(storedAudio?.blob).not.toBeNull();
+
+    const pl = await createPlaylist('Queue', [vid.id, a1.id]);
+    const reordered = await reorderPlaylistTracks(pl.id, [a1.id, vid.id]);
+    expect(reordered?.trackIds).toEqual([a1.id, vid.id]);
+
+    await setPreference('volume', 1.85);
+    await setPreference('eqPreset', 'rock');
+    await setPreference('eqGains', EQ_PRESETS.rock);
+    const prefs = await getPreferences();
+    expect(prefs.volume).toBe(1.85);
+    expect(prefs.eqPreset).toBe('rock');
   });
 });

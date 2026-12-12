@@ -1,10 +1,13 @@
 import {
   Bookmark,
   Clock,
+  Film,
   FolderPlus,
   Heart,
+  ListPlus,
   Music,
   Plus,
+  Radio,
   Settings,
   Trash2,
   Upload,
@@ -19,6 +22,7 @@ import {
   deletePlaylistAction,
   playlistsSignal,
   settingsOpenSignal,
+  streamDialogOpenSignal,
   tracksSignal,
 } from '../state/store';
 import type { LibraryViewId } from '../types/domain';
@@ -27,16 +31,21 @@ import { getPlaylistDotColor } from './CoverArt';
 export function Sidebar({
   onImportFiles,
   onImportFolder,
+  onImportPlaylist,
 }: {
   onImportFiles: () => void;
   onImportFolder: () => void;
+  onImportPlaylist: () => void;
 }) {
   const dict = t.value;
   const activeView = activeViewSignal.value;
   const playlists = playlistsSignal.value;
-  const allCount = tracksSignal.value.length;
+  const allTracks = tracksSignal.value;
+  const allCount = allTracks.length;
+  const videoCount = allTracks.filter((tr) => tr.mediaKind === 'video').length;
+  const streamCount = allTracks.filter((tr) => tr.sourceType === 'stream').length;
   const continueCount = continueListeningTracksSignal.value.length;
-  const favCount = tracksSignal.value.filter((tr) => tr.favorite).length;
+  const favCount = allTracks.filter((tr) => tr.favorite).length;
   const bmCount = allBookmarksSignal.value.length;
 
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
@@ -61,49 +70,74 @@ export function Sidebar({
     count: number;
   }> = [
     { id: 'all', label: dict.nav.library, icon: Music, count: allCount },
+    { id: 'videos', label: dict.nav.videos, icon: Film, count: videoCount },
+    { id: 'streams', label: dict.nav.streams, icon: Radio, count: streamCount },
     { id: 'continue', label: dict.nav.continue, icon: Clock, count: continueCount },
     { id: 'favorites', label: dict.nav.favorites, icon: Heart, count: favCount },
     { id: 'bookmarks', label: dict.nav.bookmarks, icon: Bookmark, count: bmCount },
   ];
 
   return (
-    <aside class="hidden md:flex md:flex-col w-60 shrink-0 border-r border-[var(--tp-border)] bg-[var(--tp-surface-muted)]/75 select-none">
-      {/* Collage Brand Lockup */}
+    <aside class="hidden md:flex md:flex-col w-62 shrink-0 border-r border-[var(--tp-border)] bg-[var(--tp-surface-muted)]/60 select-none">
+      {/* Mid-Century 1950s Hi-Fi Brand Lockup */}
       <div class="px-4 h-14 flex items-center justify-between gap-2 border-b border-[var(--tp-border)]">
         <div class="flex items-center gap-2.5 min-w-0">
           <img
             src="/favicon.svg"
             alt=""
-            class="w-7 h-7 rounded-md shrink-0 border border-[var(--tp-border)]"
+            class="w-7 h-7 rounded-lg shrink-0 border border-[var(--tp-border)]"
           />
           <span class="tp-display text-base font-bold truncate">{dict.app.name}</span>
         </div>
-        <span class="tp-stamp shrink-0">LOCAL</span>
+        <span class="tp-badge shrink-0">HI-FI</span>
       </div>
 
-      {/* Import Actions */}
-      <div class="p-3 grid grid-cols-2 gap-1.5 border-b border-dashed border-[var(--tp-border)]">
-        <button
-          type="button"
-          onClick={onImportFiles}
-          class="tp-btn-primary px-2.5 py-2 text-xs"
-        >
-          <Upload size={13} strokeWidth={2.2} />
-          <span class="truncate">{dict.nav.importFiles}</span>
-        </button>
-        <button
-          type="button"
-          onClick={onImportFolder}
-          class="tp-btn px-2.5 py-2 text-xs"
-        >
-          <FolderPlus size={13} strokeWidth={2} />
-          <span class="truncate">{dict.nav.importFolder}</span>
-        </button>
+      {/* Import & Stream Actions */}
+      <div class="p-3 space-y-1.5 border-b border-[var(--tp-border)]">
+        <div class="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onImportFiles}
+            class="tp-btn-primary px-2.5 py-2 text-xs"
+          >
+            <Upload size={13} strokeWidth={2.2} />
+            <span class="truncate">{dict.nav.importFiles}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onImportFolder}
+            class="tp-btn px-2.5 py-2 text-xs"
+          >
+            <FolderPlus size={13} strokeWidth={2} />
+            <span class="truncate">{dict.nav.importFolder}</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              streamDialogOpenSignal.value = true;
+            }}
+            class="tp-btn px-2 py-1.5 text-[11px]"
+          >
+            <Radio size={12} strokeWidth={2} />
+            <span class="truncate">{dict.nav.streams}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onImportPlaylist}
+            class="tp-btn px-2 py-1.5 text-[11px]"
+          >
+            <ListPlus size={12} strokeWidth={2} />
+            <span class="truncate">.m3u/.pls</span>
+          </button>
+        </div>
       </div>
 
       {/* Primary Navigation */}
       <div class="flex-1 overflow-y-auto px-2.5 py-3 space-y-5">
-        <nav class="space-y-1" aria-label={dict.nav.library}>
+        <nav class="space-y-0.5" aria-label={dict.nav.library}>
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;
@@ -116,7 +150,7 @@ export function Sidebar({
                 }}
                 class={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs cursor-pointer transition-all ${
                   active
-                    ? 'tp-cutout border-l-3 border-l-[var(--tp-accent)] text-[var(--tp-ink)] font-semibold'
+                    ? 'tp-card border-l-3 border-l-[var(--tp-accent)] text-[var(--tp-ink)] font-semibold'
                     : 'border border-transparent bg-transparent text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)] font-medium'
                 }`}
               >
@@ -178,7 +212,7 @@ export function Sidebar({
             </div>
           )}
 
-          <div class="space-y-1">
+          <div class="space-y-0.5">
             {playlists.map((pl) => {
               const viewId: LibraryViewId = `playlist:${pl.id}`;
               const active = activeView === viewId;
@@ -187,7 +221,7 @@ export function Sidebar({
                   key={pl.id}
                   class={`group flex items-center justify-between rounded-lg px-3 py-2 text-xs transition-all ${
                     active
-                      ? 'tp-cutout border-l-3 border-l-[var(--tp-accent)] text-[var(--tp-ink)] font-semibold'
+                      ? 'tp-card border-l-3 border-l-[var(--tp-accent)] text-[var(--tp-ink)] font-semibold'
                       : 'border border-transparent text-[var(--tp-ink)] hover:bg-[var(--tp-surface-hover)]'
                   }`}
                 >
